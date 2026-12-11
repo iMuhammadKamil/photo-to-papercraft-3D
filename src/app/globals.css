@@ -1,0 +1,117 @@
+@import "tailwindcss";
+
+:root {
+  --kami-paper: #faf8f5;
+  --kami-board: #f5f4f1;
+  --kami-ink: #171717;
+  --kami-muted: #737373;
+  --kami-border: #e5e5e5;
+  --kami-vermilion: #e25d3b;
+  --kami-indigo: #2b5b84;
+  --font-sans: "Inter", "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", "Geist Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+}
+
+@theme inline {
+  --color-background: var(--kami-paper);
+  --color-foreground: var(--kami-ink);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+}
+
+html,
+body {
+  font-family: var(--font-sans);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Custom precision range slider for the Fold Animation Dock */
+input[type="range"].kami-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type="range"].kami-slider::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 9999px;
+  background: transparent;
+}
+
+input[type="range"].kami-slider::-moz-range-track {
+  height: 6px;
+  border-radius: 9999px;
+  background: transparent;
+}
+
+input[type="range"].kami-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: #171717;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  margin-top: -5px;
+  transition: transform 0.15s ease-out, background-color 0.15s ease-out;
+}
+
+input[type="range"].kami-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.15);
+  background: #e25d3b;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 10mm;
+}
+
+@media print {
+  html,
+  body {
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #171717 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-modal-root {
+    position: static !important;
+    inset: auto !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  .print-scroll-area {
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+
+  .print-only-sheet {
+    box-shadow: none !important;
+    border: 1px solid #d4d4d4 !important;
+    border-radius: 0 !important;
+    margin: 0 auto 12mm auto !important;
+    max-width: 100% !important;
+    break-after: page;
+    page-break-after: always;
+  }
+
+  .print-only-sheet:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+}
