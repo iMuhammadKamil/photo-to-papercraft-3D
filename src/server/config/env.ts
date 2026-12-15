@@ -1,0 +1,146 @@
+import "server-only";
+import { z } from "zod";
+
+const emptyToUndefined = <T extends z.ZodTypeAny>(schema: T) =>
+  z.preprocess(
+    (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
+    schema.optional()
+  );
+
+const postgresUrlSchema = z
+  .string()
+  .trim()
+  .refine(
+    (url) =>
+      url.startsWith("postgresql://") || url.startsWith("postgres://"),
+    {
+      message:
+        "Must be a valid PostgreSQL connection URL starting with postgresql:// or postgres://",
+    }
+  );
+
+const base64Key32BytesSchema = z
+  .string()
+  .trim()
+  .refine(
+    (val) => {
+      try {
+        const buf = Buffer.from(val, "base64");
+        return buf.length === 32;
+      } catch {
+        return false;
+      }
+    },
+    {
+      message:
+        "SERVER_ENCRYPTION_KEY must be a Base64-encoded 32-byte key (44 base64 chars).",
+    }
+  );
+
+export const serverEnvSchema = z
+  .object({
+    NODE_ENV: z
+      .enum(["development", "test", "production"])
+      .default("development"),
+    APP_URL: z.string().url().default("http://localhost:3000"),
+    NEXT_PUBLIC_APP_URL: z.string().url().default("http://localhost:3000"),
+    LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
+
+    // PostgreSQL (Local Docker Postgres 16 or Neon Pooled + Direct URLs)
+    DATABASE_URL: postgresUrlSchema,
+    DIRECT_DATABASE_URL: emptyToUndefined(postgresUrlSchema),
+
+    // Security
+    SERVER_ENCRYPTION_KEY: emptyToUndefined(base64Key32BytesSchema),
+    RATE_LIMIT_SALT: z
+      .string()
+      .trim()
+      .min(8, "RATE_LIMIT_SALT must be at least 8 characters.")
+      .default("kami-local-rate-limit-salt"),
+
+    // Phase 2+: Auth & Cloudflare R2 Storage (optional in Phase 1)
+    AUTH_SECRET: emptyToUndefined(z.string().min(16)),
+    GOOGLE_CLIENT_ID: emptyToUndefined(z.string()),
+    GOOGLE_CLIENT_SECRET: emptyToUndefined(z.string()),
+
+    R2_ACCOUNT_ID: emptyToUndefined(z.string()),
+    STORAGE_ENDPOINT: emptyToUndefined(z.string().url()),
+    STORAGE_REGION: z.string().default("auto"),
+    STORAGE_BUCKET_NAME: z.string().default("kami-papercraft-private"),
+    STORAGE_ACCESS_KEY_ID: emptyToUndefined(z.string()),
+    STORAGE_SECRET_ACCESS_KEY: emptyToUndefined(z.string()),
+
+    // AI Providers (optional in Phase 1; existing preset mode works when unset)
+    GEMINI_API_KEY: emptyToUndefined(z.string()),
+    GOOGLE_API_KEY: emptyToUndefined(z.string()),
+    BACKUP_VISION_PROVIDER: emptyToUndefined(z.string()),
+    BACKUP_VISION_API_KEY: emptyToUndefined(z.string()),
+    PRIMARY_3D_PROVIDER: emptyToUndefined(z.string()),
+    PRIMARY_3D_API_KEY: emptyToUndefined(z.string()),
+    BACKUP_3D_PROVIDER: emptyToUndefined(z.string()),
+    BACKUP_3D_API_KEY: emptyToUndefined(z.string()),
+
+    // Railway Worker & Transactional Notifications (optional in Phase 1)
+    WORKER_BASE_URL: emptyToUndefined(z.string().url()),
+    WORKER_SHARED_SECRET: emptyToUndefined(z.string().min(16)),
+    RESEND_API_KEY: emptyToUndefined(z.string()),
+    EMAIL_FROM: z.string().email().default("noreply@example.com"),
+  })
+  .superRefine((data, ctx) => {
+    if (data.NODE_ENV === "production" && !data.SERVER_ENCRYPTION_KEY) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["SERVER_ENCRYPTION_KEY"],
+        message: "SERVER_ENCRYPTION_KEY is required in production.",
+      });
+    }
+  });
+
+export type ServerEnv = z.infer<typeof serverEnvSchema> & {
+  resolvedDirectDatabaseUrl: string;
+};
+
+export class EnvConfigurationError extends Error {
+  public readonly issues: Record<string, string[]>;
+
+  constructor(issues: Record<string, string[]>) {
+    const formatted = Object.entries(issues)
+      .map(([key, msgs]) => `${key}: ${msgs.join(", ")}`)
+      .join("; ");
+    super(`Invalid server environment configuration (${formatted})`);
+    this.name = "EnvConfigurationError";
+    this.issues = issues;
+  }
+}
+
+export function parseServerEnv(
+  rawEnv: Record<string, string | undefined> = process.env
+): ServerEnv {
+  const parsed = serverEnvSchema.safeParse(rawEnv);
+  if (!parsed.success) {
+    const fieldErrors = parsed.error.flatten().fieldErrors as Record<
+      string,
+      string[]
+    >;
+    throw new EnvConfigurationError(fieldErrors);
+  }
+
+  return {
+    ...parsed.data,
+    resolvedDirectDatabaseUrl:
+      parsed.data.DIRECT_DATABASE_URL ?? parsed.data.DATABASE_URL,
+  };
+}
+
+let cachedEnv: ServerEnv | null = null;
+
+export function getServerEnv(): ServerEnv {
+  if (!cachedEnv) {
+    cachedEnv = parseServerEnv(process.env);
+  }
+  return cachedEnv;
+}
+
+export function resetServerEnvCacheForTests(): void {
+  cachedEnv = null;
+}

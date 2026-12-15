@@ -1,0 +1,87 @@
+import crypto from "node:crypto";
+import { describe, expect, it } from "vitest";
+import {
+  EnvConfigurationError,
+  parseServerEnv,
+} from "@/server/config/env";
+import {
+  generationStageNumberSchema,
+  paginationQuerySchema,
+  qualityLevelSchema,
+} from "@/shared/schemas/common.schema";
+import { GENERATION_STAGES } from "@/shared/types/domain";
+
+describe("Server Environment Validator (env.ts)", () => {
+  const validKey32 = crypto.randomBytes(32).toString("base64");
+
+  it("parses valid local development config and falls back DIRECT_DATABASE_URL to DATABASE_URL", () => {
+    const env = parseServerEnv({
+      NODE_ENV: "development",
+      DATABASE_URL:
+        "postgresql://kami_user:local_pass@localhost:5432/kami_studio?schema=public",
+      DIRECT_DATABASE_URL: "",
+      AUTH_SECRET: "",
+      STORAGE_ENDPOINT: "",
+    });
+
+    expect(env.NODE_ENV).toBe("development");
+    expect(env.APP_URL).toBe("http://localhost:3000");
+    expect(env.resolvedDirectDatabaseUrl).toBe(env.DATABASE_URL);
+    expect(env.AUTH_SECRET).toBeUndefined();
+    expect(env.STORAGE_ENDPOINT).toBeUndefined();
+  });
+
+  it("rejects non-PostgreSQL DATABASE_URL values", () => {
+    expect(() =>
+      parseServerEnv({
+        NODE_ENV: "development",
+        DATABASE_URL: "mysql://root:pass@localhost:3306/kami",
+      })
+    ).toThrow(EnvConfigurationError);
+  });
+
+  it("requires a 32-byte base64 SERVER_ENCRYPTION_KEY in production", () => {
+    expect(() =>
+      parseServerEnv({
+        NODE_ENV: "production",
+        DATABASE_URL: "postgresql://user:pass@ep-pooler.neon.tech/kami",
+      })
+    ).toThrow(EnvConfigurationError);
+
+    const prodEnv = parseServerEnv({
+      NODE_ENV: "production",
+      DATABASE_URL: "postgresql://user:pass@ep-pooler.neon.tech/kami",
+      DIRECT_DATABASE_URL: "postgresql://user:pass@ep-direct.neon.tech/kami",
+      SERVER_ENCRYPTION_KEY: validKey32,
+      RATE_LIMIT_SALT: "production-salt-1234",
+    });
+
+    expect(prodEnv.SERVER_ENCRYPTION_KEY).toBe(validKey32);
+    expect(prodEnv.resolvedDirectDatabaseUrl).toContain("ep-direct.neon.tech");
+  });
+
+  it("rejects malformed SERVER_ENCRYPTION_KEY length", () => {
+    expect(() =>
+      parseServerEnv({
+        NODE_ENV: "development",
+        DATABASE_URL: "postgresql://user:pass@localhost:5432/kami",
+        SERVER_ENCRYPTION_KEY: Buffer.from("too-short").toString("base64"),
+      })
+    ).toThrow(EnvConfigurationError);
+  });
+});
+
+describe("Shared Domain & Common Schemas", () => {
+  it("defines the exact 9 Master Plan generation stages in order", () => {
+    expect(GENERATION_STAGES).toHaveLength(9);
+    expect(GENERATION_STAGES[0].code).toBe("IMAGE_UPLOADING");
+    expect(GENERATION_STAGES[8].code).toBe("COMPLETED");
+  });
+
+  it("coerces pagination defaults and validates quality & stage bounds", () => {
+    expect(paginationQuerySchema.parse({})).toEqual({ page: 1, pageSize: 12 });
+    expect(qualityLevelSchema.parse("STANDARD")).toBe("STANDARD");
+    expect(generationStageNumberSchema.safeParse(9).success).toBe(true);
+    expect(generationStageNumberSchema.safeParse(10).success).toBe(false);
+  });
+});

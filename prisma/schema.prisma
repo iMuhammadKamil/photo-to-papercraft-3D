@@ -1,0 +1,529 @@
+// ============================================================================
+// Kami 3D Papercraft Studio — Prisma 6 PostgreSQL Schema
+// Supports local Docker PostgreSQL 16 and Neon Serverless PostgreSQL (pooled + direct).
+// ============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_DATABASE_URL")
+}
+
+// ----------------------------------------------------------------------------
+// Domain Enums
+// ----------------------------------------------------------------------------
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  PENDING_DELETION
+  DELETED
+}
+
+enum ThemePreference {
+  LIGHT
+  DARK
+  SYSTEM
+}
+
+enum QualityLevel {
+  SIMPLE
+  STANDARD
+  DETAILED
+}
+
+enum SubjectCategory {
+  ANIMAL
+  HUMAN_FIGURE
+  PLANT
+  VEHICLE
+  BUILDING
+  FURNITURE
+  MACHINE
+  ELECTRONICS
+  MONUMENT
+  OTHER
+}
+
+enum ImageSuitabilityStatus {
+  PENDING
+  ELIGIBLE
+  REJECTED
+}
+
+enum GenerationJobStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  FAILED
+  CANCELED
+}
+
+enum GenerationStageStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  FAILED
+}
+
+enum SheetOrientation {
+  PORTRAIT
+  LANDSCAPE
+}
+
+enum AiEngineType {
+  VISION
+  LEARNING
+  IMAGE_TO_3D
+}
+
+enum NotificationType {
+  GENERATION_COMPLETED
+  GENERATION_FAILED
+  SYSTEM
+}
+
+// ----------------------------------------------------------------------------
+// 1. Users, Authentication & Guest Sessions (Master Plan Sections 9, 16.2, 17)
+// ----------------------------------------------------------------------------
+
+model User {
+  id              String          @id @default(uuid()) @db.Uuid
+  email           String          @unique
+  emailVerified   Boolean         @default(false) @map("email_verified")
+  passwordHash    String?         @map("password_hash")
+  name            String?
+  avatarUrl       String?         @map("avatar_url")
+  role            UserRole        @default(USER)
+  status          UserStatus      @default(ACTIVE)
+  themePreference ThemePreference @default(SYSTEM) @map("theme_preference")
+  notifyInApp     Boolean         @default(true) @map("notify_in_app")
+  notifyEmail     Boolean         @default(true) @map("notify_email")
+  notifyBrowser   Boolean         @default(false) @map("notify_browser")
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+
+  accounts       AuthAccount[]
+  sessions       Session[]
+  uploadedImages UploadedImage[]
+  generationJobs GenerationJob[]
+  projects       Project[]
+  monthlyQuotas  MonthlyUsageQuota[]
+  notifications  Notification[]
+  adminAuditLogs AdminAuditLog[]
+
+  @@index([role, status])
+  @@map("users")
+}
+
+model AuthAccount {
+  id                String    @id @default(uuid()) @db.Uuid
+  userId            String    @map("user_id") @db.Uuid
+  provider          String
+  providerAccountId String    @map("provider_account_id")
+  accessTokenEnc    String?   @map("access_token_enc")
+  refreshTokenEnc   String?   @map("refresh_token_enc")
+  expiresAt         DateTime? @map("expires_at")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+  @@map("auth_accounts")
+}
+
+model Session {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  tokenHash      String   @unique @map("token_hash")
+  ipAddress      String?  @map("ip_address")
+  userAgent      String?  @map("user_agent")
+  expiresAt      DateTime @map("expires_at")
+  createdAt      DateTime @default(now()) @map("created_at")
+  lastAccessedAt DateTime @default(now()) @map("last_accessed_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model GuestSession {
+  id                  String   @id @default(uuid()) @db.Uuid
+  sessionTokenHash    String   @unique @map("session_token_hash")
+  demoGenerationsUsed Int      @default(0) @map("demo_generations_used")
+  ipHash              String?  @map("ip_hash")
+  expiresAt           DateTime @map("expires_at")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  uploadedImages UploadedImage[]
+  generationJobs GenerationJob[]
+
+  @@index([expiresAt])
+  @@map("guest_sessions")
+}
+
+// ----------------------------------------------------------------------------
+// 2. Uploaded Images & 9-Stage Generation Jobs (Sections 3, 4, 13.1, 14, 15)
+// ----------------------------------------------------------------------------
+
+model UploadedImage {
+  id                String                 @id @default(uuid()) @db.Uuid
+  ownerUserId       String?                @map("owner_user_id") @db.Uuid
+  guestSessionId    String?                @map("guest_session_id") @db.Uuid
+  storageKey        String                 @unique @map("storage_key")
+  originalFileName  String                 @map("original_file_name")
+  mimeType          String                 @map("mime_type")
+  sizeBytes         Int                    @map("size_bytes")
+  widthPx           Int?                   @map("width_px")
+  heightPx          Int?                   @map("height_px")
+  sha256Hash        String                 @map("sha256_hash")
+  suitabilityStatus ImageSuitabilityStatus @default(PENDING) @map("suitability_status")
+  rejectionReason   String?                @map("rejection_reason")
+  createdAt         DateTime               @default(now()) @map("created_at")
+
+  ownerUser      User?           @relation(fields: [ownerUserId], references: [id], onDelete: SetNull)
+  guestSession   GuestSession?   @relation(fields: [guestSessionId], references: [id], onDelete: SetNull)
+  generationJobs GenerationJob[]
+  project        Project?
+
+  @@index([ownerUserId])
+  @@index([guestSessionId])
+  @@map("uploaded_images")
+}
+
+model GenerationJob {
+  id              String              @id @default(uuid()) @db.Uuid
+  userId          String?             @map("user_id") @db.Uuid
+  guestSessionId  String?             @map("guest_session_id") @db.Uuid
+  uploadedImageId String              @map("uploaded_image_id") @db.Uuid
+  qualityLevel    QualityLevel        @map("quality_level")
+  status          GenerationJobStatus @default(PENDING)
+  currentStage    Int                 @default(1) @map("current_stage")
+  isRetryEligible Boolean             @default(false) @map("is_retry_eligible")
+  retryCount      Int                 @default(0) @map("retry_count")
+  errorCode       String?             @map("error_code")
+  userFacingError String?             @map("user_facing_error")
+  checkpointJson  Json?               @map("checkpoint_json")
+  totalCostUsd    Decimal             @default(0) @map("total_cost_usd") @db.Decimal(10, 6)
+  startedAt       DateTime?           @map("started_at")
+  completedAt     DateTime?           @map("completed_at")
+  createdAt       DateTime            @default(now()) @map("created_at")
+  updatedAt       DateTime            @updatedAt @map("updated_at")
+
+  user               User?                 @relation(fields: [userId], references: [id], onDelete: SetNull)
+  guestSession       GuestSession?         @relation(fields: [guestSessionId], references: [id], onDelete: SetNull)
+  uploadedImage      UploadedImage         @relation(fields: [uploadedImageId], references: [id], onDelete: Restrict)
+  stages             GenerationJobStage[]
+  usageLedgerEntries ProviderUsageLedger[]
+  project            Project?
+  notifications      Notification[]
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([guestSessionId])
+  @@index([status, createdAt])
+  @@map("generation_jobs")
+}
+
+model GenerationJobStage {
+  id           String                @id @default(uuid()) @db.Uuid
+  jobId        String                @map("job_id") @db.Uuid
+  stageNumber  Int                   @map("stage_number")
+  stageCode    String                @map("stage_code")
+  stageLabel   String                @map("stage_label")
+  status       GenerationStageStatus @default(PENDING)
+  providerUsed String?               @map("provider_used")
+  attemptCount Int                   @default(0) @map("attempt_count")
+  durationMs   Int?                  @map("duration_ms")
+  errorDetail  String?               @map("error_detail")
+  startedAt    DateTime?             @map("started_at")
+  completedAt  DateTime?             @map("completed_at")
+  updatedAt    DateTime              @updatedAt @map("updated_at")
+
+  job GenerationJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@unique([jobId, stageNumber])
+  @@index([jobId])
+  @@map("generation_job_stages")
+}
+
+model ProviderUsageLedger {
+  id               String       @id @default(uuid()) @db.Uuid
+  jobId            String       @map("job_id") @db.Uuid
+  engineType       AiEngineType @map("engine_type")
+  providerName     String       @map("provider_name")
+  isBackupFailover Boolean      @default(false) @map("is_backup_failover")
+  unitsConsumed    Int?         @map("units_consumed")
+  costUsd          Decimal      @default(0) @map("cost_usd") @db.Decimal(10, 6)
+  httpStatus       Int?         @map("http_status")
+  succeeded        Boolean      @default(false)
+  createdAt        DateTime     @default(now()) @map("created_at")
+
+  job GenerationJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([jobId])
+  @@index([providerName, createdAt])
+  @@map("provider_usage_ledger")
+}
+
+// ----------------------------------------------------------------------------
+// 3. Saved Projects, 3D Models, Parts, Papercraft Sheets & Assembly Guides
+//    (Master Plan Sections 5, 6, 7, 8, 10, 17.1)
+// ----------------------------------------------------------------------------
+
+model Project {
+  id                  String          @id @default(uuid()) @db.Uuid
+  userId              String          @map("user_id") @db.Uuid
+  generationJobId     String          @unique @map("generation_job_id") @db.Uuid
+  uploadedImageId     String          @unique @map("uploaded_image_id") @db.Uuid
+  title               String
+  subjectCategory     SubjectCategory @default(OTHER) @map("subject_category")
+  qualityLevel        QualityLevel    @map("quality_level")
+  subjectSummary      String          @map("subject_summary")
+  educationalOverview String          @map("educational_overview")
+  isPrivate           Boolean         @default(true) @map("is_private")
+  totalStorageBytes   BigInt          @default(0) @map("total_storage_bytes")
+  createdAt           DateTime        @default(now()) @map("created_at")
+  updatedAt           DateTime        @updatedAt @map("updated_at")
+
+  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  generationJob      GenerationJob       @relation(fields: [generationJobId], references: [id], onDelete: Restrict)
+  uploadedImage      UploadedImage       @relation(fields: [uploadedImageId], references: [id], onDelete: Restrict)
+  model3D            GeneratedModel3D?
+  parts              ModelPart[]
+  partConnections    PartConnection[]
+  papercraftDocument PapercraftDocument?
+  assemblyGuide      AssemblyGuide?
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([subjectCategory])
+  @@map("projects")
+}
+
+model GeneratedModel3D {
+  id                  String   @id @default(uuid()) @db.Uuid
+  projectId           String   @unique @map("project_id") @db.Uuid
+  glbStorageKey       String   @map("glb_storage_key")
+  glbSizeBytes        Int      @map("glb_size_bytes")
+  objStorageKey       String?  @map("obj_storage_key")
+  objSizeBytes        Int?     @map("obj_size_bytes")
+  stlStorageKey       String?  @map("stl_storage_key")
+  stlSizeBytes        Int?     @map("stl_size_bytes")
+  polygonCount        Int      @map("polygon_count")
+  partsCount          Int      @map("parts_count")
+  isManifoldValidated Boolean  @default(false) @map("is_manifold_validated")
+  createdAt           DateTime @default(now()) @map("created_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("generated_models_3d")
+}
+
+model ModelPart {
+  id                 String   @id @default(uuid()) @db.Uuid
+  projectId          String   @map("project_id") @db.Uuid
+  partCode           String   @map("part_code")
+  meshNodeName       String   @map("mesh_node_name")
+  colorHex           String   @map("color_hex")
+  // All 6 part educational & functional fields mandated by Section 5.4:
+  name               String
+  description        String
+  functionText       String   @map("function_text")
+  materialText       String   @map("material_text")
+  connectionsSummary String   @map("connections_summary")
+  educationalFacts   String   @map("educational_facts")
+  // Spatial transforms for Assembled & interactive Exploded View (Section 5.1-5.2):
+  assembledTransform Json     @map("assembled_transform")
+  explodeVector      Json     @map("explode_vector")
+  sheetNumber        Int      @default(1) @map("sheet_number")
+  stepOrder          Int      @default(1) @map("step_order")
+  polygonCount       Int      @default(0) @map("polygon_count")
+  glueTabsCount      Int      @default(0) @map("glue_tabs_count")
+  createdAt          DateTime @default(now()) @map("created_at")
+
+  project             Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  outgoingConnections PartConnection[] @relation("FromPart")
+  incomingConnections PartConnection[] @relation("ToPart")
+  assemblySteps       AssemblyStep[]
+
+  @@unique([projectId, partCode])
+  @@index([projectId, stepOrder])
+  @@map("model_parts")
+}
+
+model PartConnection {
+  id              String  @id @default(uuid()) @db.Uuid
+  projectId       String  @map("project_id") @db.Uuid
+  fromPartId      String  @map("from_part_id") @db.Uuid
+  toPartId        String  @map("to_part_id") @db.Uuid
+  connectionLabel String? @map("connection_label")
+  anchorFromJson  Json    @map("anchor_from_json")
+  anchorToJson    Json    @map("anchor_to_json")
+
+  project  Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  fromPart ModelPart @relation("FromPart", fields: [fromPartId], references: [id], onDelete: Cascade)
+  toPart   ModelPart @relation("ToPart", fields: [toPartId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, fromPartId, toPartId])
+  @@index([projectId])
+  @@map("part_connections")
+}
+
+model PapercraftDocument {
+  id                 String   @id @default(uuid()) @db.Uuid
+  projectId          String   @unique @map("project_id") @db.Uuid
+  pdfStorageKey      String   @map("pdf_storage_key")
+  pdfSizeBytes       Int      @map("pdf_size_bytes")
+  paperSize          String   @default("A4") @map("paper_size")
+  uniformScaleFactor Float    @default(1.0) @map("uniform_scale_factor")
+  totalSheets        Int      @map("total_sheets")
+  createdAt          DateTime @default(now()) @map("created_at")
+
+  project Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  sheets  PapercraftSheet[]
+
+  @@map("papercraft_documents")
+}
+
+model PapercraftSheet {
+  id                   String           @id @default(uuid()) @db.Uuid
+  documentId           String           @map("document_id") @db.Uuid
+  sheetNumber          Int              @map("sheet_number")
+  orientation          SheetOrientation @default(PORTRAIT)
+  previewSvgStorageKey String?          @map("preview_svg_storage_key")
+  packedPartCodesJson  Json             @map("packed_part_codes_json")
+  createdAt            DateTime         @default(now()) @map("created_at")
+
+  document PapercraftDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@unique([documentId, sheetNumber])
+  @@map("papercraft_sheets")
+}
+
+model AssemblyGuide {
+  id                    String   @id @default(uuid()) @db.Uuid
+  projectId             String   @unique @map("project_id") @db.Uuid
+  pdfStorageKey         String   @map("pdf_storage_key")
+  pdfSizeBytes          Int      @map("pdf_size_bytes")
+  totalPages            Int      @map("total_pages")
+  difficulty            String   @default("Intermediate")
+  estimatedBuildMinutes Int      @default(45) @map("estimated_build_minutes")
+  createdAt             DateTime @default(now()) @map("created_at")
+
+  project Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  steps   AssemblyStep[]
+
+  @@map("assembly_guides")
+}
+
+model AssemblyStep {
+  id                    String   @id @default(uuid()) @db.Uuid
+  guideId               String   @map("guide_id") @db.Uuid
+  stepNumber            Int      @map("step_number")
+  targetPartId          String?  @map("target_part_id") @db.Uuid
+  title                 String
+  instructionText       String   @map("instruction_text")
+  assemblyDirectionJson Json?    @map("assembly_direction_json")
+  referencePartCodes    Json?    @map("reference_part_codes")
+  diagramSvgStorageKey  String?  @map("diagram_svg_storage_key")
+  createdAt             DateTime @default(now()) @map("created_at")
+
+  guide      AssemblyGuide @relation(fields: [guideId], references: [id], onDelete: Cascade)
+  targetPart ModelPart?    @relation(fields: [targetPartId], references: [id], onDelete: SetNull)
+
+  @@unique([guideId, stepNumber])
+  @@map("assembly_steps")
+}
+
+// ----------------------------------------------------------------------------
+// 4. Quotas, Notifications, AI Provider Config, System Settings & Audit Logs
+//    (Master Plan Sections 9.3, 15.1, 16)
+// ----------------------------------------------------------------------------
+
+model MonthlyUsageQuota {
+  id                    String   @id @default(uuid()) @db.Uuid
+  userId                String   @map("user_id") @db.Uuid
+  yearMonth             String   @map("year_month") // Format: "YYYY-MM"
+  successfulGenerations Int      @default(0) @map("successful_generations")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, yearMonth])
+  @@map("monthly_usage_quotas")
+}
+
+model Notification {
+  id          String           @id @default(uuid()) @db.Uuid
+  userId      String           @map("user_id") @db.Uuid
+  jobId       String?          @map("job_id") @db.Uuid
+  type        NotificationType
+  title       String
+  message     String
+  readAt      DateTime?        @map("read_at")
+  emailSentAt DateTime?        @map("email_sent_at")
+  createdAt   DateTime         @default(now()) @map("created_at")
+
+  user User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  job  GenerationJob? @relation(fields: [jobId], references: [id], onDelete: SetNull)
+
+  @@index([userId, readAt, createdAt(sort: Desc)])
+  @@map("notifications")
+}
+
+model AiProviderConfig {
+  id                  String       @id @default(uuid()) @db.Uuid
+  engineType          AiEngineType @map("engine_type")
+  providerKey         String       @map("provider_key")
+  displayName         String       @map("display_name")
+  isPrimary           Boolean      @default(false) @map("is_primary")
+  isBackup            Boolean      @default(false) @map("is_backup")
+  isEnabled           Boolean      @default(true) @map("is_enabled")
+  encryptedApiKey     String?      @map("encrypted_api_key")
+  lastHealthStatus    String?      @map("last_health_status")
+  lastHealthCheckedAt DateTime?    @map("last_health_checked_at")
+  createdAt           DateTime     @default(now()) @map("created_at")
+  updatedAt           DateTime     @updatedAt @map("updated_at")
+
+  @@unique([engineType, providerKey])
+  @@map("ai_provider_configs")
+}
+
+model SystemSetting {
+  key         String   @id
+  valueJson   Json     @map("value_json")
+  description String?
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("system_settings")
+}
+
+model AdminAuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  adminUserId String?  @map("admin_user_id") @db.Uuid
+  action      String
+  targetType  String   @map("target_type")
+  targetId    String?  @map("target_id")
+  detailsJson Json?    @map("details_json")
+  ipAddress   String?  @map("ip_address")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  adminUser User? @relation(fields: [adminUserId], references: [id], onDelete: SetNull)
+
+  @@index([adminUserId, createdAt(sort: Desc)])
+  @@index([action, createdAt(sort: Desc)])
+  @@map("admin_audit_logs")
+}
