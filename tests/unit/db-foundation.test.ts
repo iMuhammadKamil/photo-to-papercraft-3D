@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { resetServerEnvCacheForTests } from "@/server/config/env";
 import { checkDatabaseHealth } from "@/server/db/client";
 import { getEffectiveSystemSettings } from "@/server/repositories/system-settings.repo";
 import { seedDatabase } from "../../prisma/seed";
@@ -31,6 +32,26 @@ describe("Database Health & Repository Foundation", () => {
     expect(health.error).toBe("Database probe failed (P1001)");
     expect(health.error).not.toContain("SUPER_SECRET_PASS");
     expect(health.error).not.toContain("postgresql://");
+  });
+
+  it("reports misconfigured status instead of a fake DB error when env validation fails", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("SERVER_ENCRYPTION_KEY", undefined);
+    vi.stubEnv(
+      "DATABASE_URL",
+      "postgresql://kami_user:change_me_local_only@localhost:5432/kami_studio?schema=public"
+    );
+    resetServerEnvCacheForTests();
+
+    // No client injected: construction path hits getServerEnv() and must throw EnvConfigurationError.
+    const health = await checkDatabaseHealth();
+    expect(health.status).toBe("misconfigured");
+    expect(health.error).toContain("SERVER_ENCRYPTION_KEY");
+    expect(health.error).not.toContain("Database probe failed");
+    expect(health.error).not.toContain("postgresql://");
+
+    vi.unstubAllEnvs();
+    resetServerEnvCacheForTests();
   });
 
   it("falls back to Master Plan defaults when system_settings table is empty and applies stored overrides", async () => {

@@ -1,6 +1,6 @@
 import "server-only";
 import { PrismaClient } from "@prisma/client";
-import { getServerEnv } from "@/server/config/env";
+import { EnvConfigurationError, getServerEnv } from "@/server/config/env";
 
 const globalForPrisma = globalThis as unknown as {
   __kamiPrisma?: PrismaClient;
@@ -26,7 +26,7 @@ export function getDbClient(): PrismaClient {
 }
 
 export interface DatabaseHealthResult {
-  status: "healthy" | "unreachable";
+  status: "healthy" | "misconfigured" | "unreachable";
   latencyMs: number;
   error?: string;
 }
@@ -34,6 +34,8 @@ export interface DatabaseHealthResult {
 /**
  * Executes a lightweight read-only `SELECT 1` probe against PostgreSQL.
  * Sanitizes any connection error so database URLs, hosts, or passwords are never exposed.
+ * Environment validation failures are reported as `misconfigured` (with the offending
+ * variable names only) instead of being masked as a database connectivity problem.
  */
 export async function checkDatabaseHealth(
   client?: Pick<PrismaClient, "$queryRaw">
@@ -48,6 +50,15 @@ export async function checkDatabaseHealth(
     };
   } catch (err) {
     const latencyMs = Math.round(performance.now() - started);
+    if (err instanceof EnvConfigurationError) {
+      return {
+        status: "misconfigured",
+        latencyMs,
+        error: `Server environment is not configured for this runtime (invalid: ${Object.keys(
+          err.issues
+        ).join(", ")})`,
+      };
+    }
     const code =
       err && typeof err === "object" && "code" in err
         ? String((err as { code?: unknown }).code)
