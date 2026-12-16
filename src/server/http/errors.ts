@@ -139,3 +139,26 @@ export class ServiceUnavailableError extends AppError {
     });
   }
 }
+
+export class ConflictError extends AppError {
+  constructor(message = "The resource already exists.", details?: Record<string, unknown>) {
+    super({
+      code: "CONFLICT",
+      statusCode: 409,
+      message,
+      retryable: false,
+      details,
+    });
+  }
+}
+
+export class InvalidCredentialsError extends AppError {
+  constructor(message = "Invalid email or password.") {
+    super({
+      code: "INVALID_CREDENTIALS",
+      statusCode: 401,
+      message,
+      retryable: false,
+    });
+  }
+}

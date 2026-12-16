@@ -20,6 +20,7 @@
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
     "@types/three": "^0.187.0",
+    "bcryptjs": "^3.0.3",
     "jspdf": "^4.2.1",
     "lucide-react": "^1.86.0",
     "next": "16.4.6",
@@ -32,6 +33,7 @@
   "devDependencies": {
     "@next/env": "^16.4.6",
     "@tailwindcss/turbopack": "4.3.3",
+    "@types/bcryptjs": "^2.4.6",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",

@@ -39,3 +39,18 @@ export const A4_DIMENSIONS_MM = {
 } as const;
 
 export const REQUEST_ID_HEADER = "x-request-id";
+
+/**
+ * Authentication & guest identity constants (Phase 2A).
+ * Session tokens are 256-bit random values stored only as SHA-256 hashes;
+ * cookies are httpOnly + SameSite=Lax + Secure in production.
+ */
+export const AUTH_CONSTANTS = {
+  USER_SESSION_COOKIE: "kami_session",
+  GUEST_SESSION_COOKIE: "kami_guest_session",
+  USER_SESSION_TTL_MS: 30 * 24 * 60 * 60 * 1000,
+  GUEST_SESSION_TTL_MS: 7 * 24 * 60 * 60 * 1000,
+  SESSION_TOKEN_BYTES: 32,
+  BCRYPT_COST: 12,
+  AUTH_RATE_LIMIT: { limit: 5, windowMs: 60_000 },
+} as const;
