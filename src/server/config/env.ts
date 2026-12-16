@@ -94,6 +94,30 @@ export const serverEnvSchema = z
         message: "SERVER_ENCRYPTION_KEY is required in production.",
       });
     }
+
+    const r2Values = [
+      ["STORAGE_ENDPOINT", data.STORAGE_ENDPOINT ?? (data.R2_ACCOUNT_ID ? `https://${data.R2_ACCOUNT_ID}.r2.cloudflarestorage.com` : undefined)],
+      ["STORAGE_ACCESS_KEY_ID", data.STORAGE_ACCESS_KEY_ID],
+      ["STORAGE_SECRET_ACCESS_KEY", data.STORAGE_SECRET_ACCESS_KEY],
+    ] as const;
+
+    const anyR2Provided =
+      Boolean(data.R2_ACCOUNT_ID) ||
+      Boolean(data.STORAGE_ENDPOINT) ||
+      Boolean(data.STORAGE_ACCESS_KEY_ID) ||
+      Boolean(data.STORAGE_SECRET_ACCESS_KEY);
+
+    if (anyR2Provided) {
+      for (const [key, val] of r2Values) {
+        if (!val) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [key],
+            message: `${key} is required when configuring R2/S3 object storage.`,
+          });
+        }
+      }
+    }
   });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema> & {
