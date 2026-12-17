@@ -17,6 +17,7 @@ import {
 import { getClientIp } from "@/server/http/request-utils";
 import { createGenerationJob, failJobStage } from "@/server/jobs/job-service";
 import { createJobQueueDispatcher } from "@/server/jobs/worker-dispatcher";
+import { registerKamiGenerationStageExecutors } from "@/server/jobs/stage-executors";
 import { assertGenerationQuotaAvailable } from "@/server/quotas/quota-service";
 import { getEffectiveSystemSettings } from "@/server/repositories/system-settings.repo";
 import { validateUploadedImageBuffer } from "@/server/security/file-validator";
@@ -135,6 +136,10 @@ export const POST = withApiHandler(async (request: NextRequest, ctx) => {
 
   const storage = createStorageService(env);
   const queue = createJobQueueDispatcher(env, { db });
+
+  // Register the Phase 4/5 stage executors so the dev in-process queue can run
+  // the full pipeline (no-op in production, which uses the remote worker route).
+  registerKamiGenerationStageExecutors();
 
   await storage.putPrivateObject({
     key: storageKey,

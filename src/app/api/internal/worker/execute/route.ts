@@ -8,6 +8,7 @@ import { withApiHandler } from "@/server/http/api-handler";
 import { apiSuccess } from "@/server/http/api-response";
 import { ValidationError } from "@/server/http/errors";
 import { runGenerationPipeline } from "@/server/jobs/pipeline-runner";
+import { registerKamiGenerationStageExecutors } from "@/server/jobs/stage-executors";
 import {
   WORKER_AUTH_CONSTANTS,
   verifyWorkerRequestSignature,
@@ -18,6 +19,10 @@ import {
   uuidSchema,
 } from "@/shared/schemas/common.schema";
 import type { GenerationStageNumber } from "@/shared/types/domain";
+
+// Phase 4/5 stage executors (vision, learning, image-to-3D, geometry,
+// papercraft, quality) must be registered before the pipeline runs.
+registerKamiGenerationStageExecutors();
 
 const executeActionSchema = z.object({
   action: z.literal("execute").optional(),

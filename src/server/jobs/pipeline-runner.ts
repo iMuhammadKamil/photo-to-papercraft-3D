@@ -89,6 +89,11 @@ export function registerStageExecutors(executors: StageExecutorMap): void {
   registeredStageExecutors = { ...registeredStageExecutors, ...executors };
 }
 
+/** Exposes the currently registered executors (for conditional bootstrap). */
+export function getRegisteredStageExecutors(): StageExecutorMap {
+  return registeredStageExecutors;
+}
+
 export function resetStageExecutorsForTests(): void {
   registeredStageExecutors = {};
 }
