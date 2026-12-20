@@ -394,7 +394,10 @@ async function executeModel3DGenerating(
       });
       provider = outcome.provider;
       taskId = outcome.value;
-      await recordProviderHealth(provider.configId, "healthy");
+      // Best-effort telemetry (see ai-gateway): never block the pipeline on it.
+      void recordProviderHealth(provider.configId, "healthy").catch(
+        () => undefined
+      );
     } catch (err) {
       if (err instanceof ProviderPermanentError) {
         throw new StageExecutionFailureError({

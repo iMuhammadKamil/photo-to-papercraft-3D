@@ -110,14 +110,21 @@ export async function runWithProviderFailover<T>(
       }
       attempts.push(attemptUsage);
       await options.onAttempt?.(attemptUsage);
-      await recordProviderHealth(provider.configId, "healthy");
+      // Telemetry is best-effort: a slow or unreachable database must never
+      // delay or break the failover path (§4.2 outcomes depend only on the
+      // provider attempts themselves).
+      void recordProviderHealth(provider.configId, "healthy").catch(
+        () => undefined
+      );
       return { value, provider, attempts };
     } catch (err) {
       if (err instanceof ProviderPermanentError) {
         attemptUsage.httpStatus = err.httpStatus;
         attempts.push(attemptUsage);
         await options.onAttempt?.(attemptUsage);
-        await recordProviderHealth(provider.configId, "degraded");
+        void recordProviderHealth(provider.configId, "degraded").catch(
+          () => undefined
+        );
         // §4.2: never switch providers or retry on auth/billing/input errors.
         throw err;
       }
@@ -134,7 +141,9 @@ export async function runWithProviderFailover<T>(
       }
       attempts.push(attemptUsage);
       await options.onAttempt?.(attemptUsage);
-      await recordProviderHealth(provider.configId, "unreachable");
+      void recordProviderHealth(provider.configId, "unreachable").catch(
+        () => undefined
+      );
       // Try the next provider in the chain.
     }
   }

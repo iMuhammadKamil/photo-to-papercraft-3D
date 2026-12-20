@@ -1,4 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { UPLOAD_CONSTRAINTS } from "@/server/config/constants";
+import { ValidationError } from "@/server/http/errors";
+import { validateUploadedImageBuffer } from "@/server/security/file-validator";
 import { PRESET_ANALYSES, PresetKey } from "@/data/presets";
 import { AnalysisResult, AnalyzedPartSpec, DetailLevel } from "@/types/papercraft";
 
@@ -123,9 +126,10 @@ function normalizeGeminiPayload(raw: Record<string, unknown>): AnalysisResult | 
   };
 }
 
+
 export async function POST(request: NextRequest) {
   try {
-    const body = (await request.json()) as {
+    let body: {
       imageBase64?: string;
       mimeType?: string;
       fileName?: string;
@@ -133,17 +137,80 @@ export async function POST(request: NextRequest) {
       presetHint?: PresetKey;
     };
 
-    const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-    const detailLevel: DetailLevel = body.detailLevel || "standard";
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON request." }, { status: 400 });
+    }
 
-    // If no API key or no image data (e.g. preset click), return realistic preset
-    if (!apiKey || !body.imageBase64 || body.presetHint) {
+    const detailLevel = body.detailLevel || "standard";
+    if (!["simple", "standard", "detailed"].includes(detailLevel)) {
+      return NextResponse.json({ error: "Invalid detail level." }, { status: 400 });
+    }
+
+    // Preserve the existing preset-only workflow.
+    if (!body.imageBase64 && body.presetHint) {
       const key = pickPresetFromHint(body.presetHint, body.fileName);
       return NextResponse.json(PRESET_ANALYSES[key]);
     }
 
-    const base64Clean = body.imageBase64.replace(/^data:[^;]+;base64,/, "");
-    const mimeType = body.mimeType || "image/jpeg";
+    if (typeof body.imageBase64 !== "string" || !body.imageBase64) {
+      return NextResponse.json({ error: "An image is required." }, { status: 400 });
+    }
+
+    // Require a proper Data URL and an explicitly supported MIME type.
+    const dataUrlMatch = body.imageBase64.match(
+      /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/
+    );
+
+    if (!dataUrlMatch) {
+      return NextResponse.json({ error: "Invalid image data URL or unsupported image format." }, { status: 400 });
+    }
+
+    const declaredMime = dataUrlMatch[1];
+    const base64Clean = dataUrlMatch[2];
+
+    if (
+      !UPLOAD_CONSTRAINTS.ALLOWED_IMAGE_MIME_TYPES.includes(
+        declaredMime as (typeof UPLOAD_CONSTRAINTS.ALLOWED_IMAGE_MIME_TYPES)[number]
+      )
+    ) {
+      return NextResponse.json({ error: "Unsupported image format." }, { status: 400 });
+    }
+
+    if (body.mimeType && body.mimeType.toLowerCase() !== declaredMime) {
+      return NextResponse.json({ error: "Image MIME type does not match its data URL." }, { status: 400 });
+    }
+
+    const maxBase64Length = Math.ceil(UPLOAD_CONSTRAINTS.MAX_FILE_SIZE_BYTES / 3) * 4;
+
+    if (
+      base64Clean.length > maxBase64Length ||
+      base64Clean.length % 4 !== 0 ||
+      !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(base64Clean)
+    ) {
+      return NextResponse.json({ error: "Invalid or oversized Base64 image data." }, { status: 400 });
+    }
+
+    const imageBuffer = Buffer.from(base64Clean, "base64");
+
+    if (imageBuffer.toString("base64") !== base64Clean) {
+      return NextResponse.json({ error: "Malformed Base64 image data." }, { status: 400 });
+    }
+
+    // Shared binary validation checks size, minimum length and actual file signature.
+    const validated = validateUploadedImageBuffer(imageBuffer, declaredMime);
+    const mimeType = validated.detectedMimeType;
+
+    const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+
+    if (!apiKey) {
+      return NextResponse.json(
+        { error: "Image analysis service is not configured." },
+        { status: 503 }
+      );
+    }
+
     const targetPartsCount =
       detailLevel === "simple" ? 4 : detailLevel === "detailed" ? 7 : 6;
 
@@ -171,58 +238,87 @@ Return ONLY valid JSON matching this exact structure:
 }
 Keep dimensions between 0.22 and 1.5 so the modular parts fit together proportionally in 3D space.`;
 
-    const geminiRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
-        apiKey
-      )}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [
-            {
+    let geminiRes: Response;
+
+    try {
+      geminiRes = await fetch(
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" +
+          encodeURIComponent(apiKey),
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{
               parts: [
                 { text: prompt },
-                {
-                  inline_data: {
-                    mime_type: mimeType,
-                    data: base64Clean,
-                  },
-                },
-              ],
-            },
-          ],
-          generationConfig: {
-            responseMimeType: "application/json",
-            temperature: 0.3,
-          },
-        }),
-      }
-    );
-
-    if (!geminiRes.ok) {
-      const fallbackKey = pickPresetFromHint(undefined, body.fileName);
-      return NextResponse.json(PRESET_ANALYSES[fallbackKey]);
+                { inline_data: { mime_type: mimeType, data: base64Clean } }
+              ]
+            }],
+            generationConfig: {
+              responseMimeType: "application/json",
+              temperature: 0.3
+            }
+          })
+        }
+      );
+    } catch {
+      return NextResponse.json(
+        { error: "Image analysis service is temporarily unavailable. Please try again." },
+        { status: 503 }
+      );
     }
 
-    const geminiJson = (await geminiRes.json()) as {
-      candidates?: Array<{
-        content?: { parts?: Array<{ text?: string }> };
-      }>;
+    if (!geminiRes.ok) {
+      return NextResponse.json(
+        { error: "Image analysis provider could not process this request." },
+        { status: 503 }
+      );
+    }
+
+    let geminiJson: {
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
     };
 
-    const textOutput =
-      geminiJson.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
-    const parsed = JSON.parse(textOutput) as Record<string, unknown>;
+    try {
+      geminiJson = await geminiRes.json();
+    } catch {
+      return NextResponse.json(
+        { error: "Image analysis provider returned an invalid response." },
+        { status: 502 }
+      );
+    }
+
+    const textOutput = geminiJson.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+
+    let parsed: Record<string, unknown>;
+
+    try {
+      parsed = JSON.parse(textOutput);
+    } catch {
+      return NextResponse.json(
+        { error: "Image analysis provider returned an unreadable result." },
+        { status: 502 }
+      );
+    }
+
     const normalized = normalizeGeminiPayload(parsed);
 
     if (!normalized) {
-      const fallbackKey = pickPresetFromHint(undefined, body.fileName);
-      return NextResponse.json(PRESET_ANALYSES[fallbackKey]);
+      return NextResponse.json(
+        { error: "This image could not be converted into a usable model. Please try another image." },
+        { status: 422 }
+      );
     }
 
     return NextResponse.json(normalized);
-  } catch {
-    return NextResponse.json(PRESET_ANALYSES.corgi);
+  } catch (error) {
+    if (error instanceof ValidationError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
+
+    return NextResponse.json(
+      { error: "An unexpected image analysis error occurred." },
+      { status: 500 }
+    );
   }
 }

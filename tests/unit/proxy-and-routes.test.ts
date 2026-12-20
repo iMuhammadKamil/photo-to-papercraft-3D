@@ -63,4 +63,49 @@ describe("Next.js 16 Proxy & Route Handlers", () => {
     expect(Array.isArray(data.partsList)).toBe(true);
     expect(data.partsList.length).toBeGreaterThan(0);
   });
+
+  it("rejects malformed image data before calling the provider", async () => {
+    const req = new NextRequest("http://localhost:3000/api/analyze-image", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        imageBase64: "data:image/png;base64,not-valid-base64!",
+        mimeType: "image/png",
+        detailLevel: "standard"
+      })
+    });
+
+    const res = await analyzeImagePost(req);
+    expect(res.status).toBe(400);
+  });
+
+  it("rejects image MIME mismatches", async () => {
+    const req = new NextRequest("http://localhost:3000/api/analyze-image", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        imageBase64: "data:image/png;base64," + Buffer.alloc(128, 0).toString("base64"),
+        mimeType: "image/jpeg",
+        detailLevel: "standard"
+      })
+    });
+
+    const res = await analyzeImagePost(req);
+    expect(res.status).toBe(400);
+  });
+
+  it("rejects unsupported detail levels", async () => {
+    const req = new NextRequest("http://localhost:3000/api/analyze-image", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        presetHint: "corgi",
+        detailLevel: "extreme"
+      })
+    });
+
+    const res = await analyzeImagePost(req);
+    expect(res.status).toBe(400);
+  });
+
 });

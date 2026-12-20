@@ -9,6 +9,16 @@ import { analyzeImageWithGemini } from "@/server/ai/vision-engine";
 import { generateEducationalContent } from "@/server/ai/learning-engine";
 import type { ResolvedAiProvider } from "@/server/ai/provider-registry";
 
+// Unit tests are hermetic: provider health recording is best-effort telemetry
+// that would otherwise open a real Prisma connection. With an unreachable
+// DATABASE_URL the engine start blocks and these tests time out.
+vi.mock("@/server/ai/provider-registry", async (importOriginal) => {
+  const actual = await importOriginal<
+    typeof import("@/server/ai/provider-registry")
+  >();
+  return { ...actual, recordProviderHealth: vi.fn(async () => undefined) };
+});
+
 function provider(key: string, isBackup: boolean): ResolvedAiProvider {
   return {
     configId: `config-${key}`,
