@@ -16,7 +16,7 @@ import {
   InvalidCredentialsError,
 } from "@/server/http/errors";
 import { getClientIp } from "@/server/http/request-utils";
-import { enforceRateLimit } from "@/server/security/rate-limit";
+import { enforceRequestRateLimit } from "@/server/security/rate-limit";
 
 const loginSchema = z.object({
   email: z.string().trim().toLowerCase().email(),
@@ -25,7 +25,7 @@ const loginSchema = z.object({
 
 export const POST = withApiHandler(async (request: NextRequest, ctx) => {
   const env = getServerEnv();
-  enforceRateLimit(
+  await enforceRequestRateLimit(
     getClientIp(request),
     { bucket: "auth-login", ...AUTH_CONSTANTS.AUTH_RATE_LIMIT },
     env.RATE_LIMIT_SALT

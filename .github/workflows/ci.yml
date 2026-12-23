@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "dev/**"]
+  pull_request:
+    branches: [main, "dev/**"]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "22"
+
+jobs:
+  lint-and-typecheck:
+    name: ESLint + TypeScript + Prisma validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Validate Prisma schema
+        run: npx prisma validate
+      - name: ESLint
+        run: npm run lint
+      - name: TypeScript
+        run: npx tsc --noEmit
+
+  test:
+    name: Unit + integration tests (PostgreSQL 16)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: kami_ci
+          POSTGRES_PASSWORD: kami_ci_pass
+          POSTGRES_DB: kami_studio
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U kami_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://kami_ci:kami_ci_pass@localhost:5432/kami_studio
+      DIRECT_DATABASE_URL: postgresql://kami_ci:kami_ci_pass@localhost:5432/kami_studio
+      # Dummy non-secret values; unit/integration tests never use real keys.
+      SERVER_ENCRYPTION_KEY: Y2ktZHVtbXktMzItYnl0ZS1lbmNyeXB0aW9uLWtleS0hIQ==
+      AUTH_SECRET: ci-dummy-auth-secret-0123456789abcdef
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Generate Prisma client
+        run: npx prisma generate
+      - name: Apply migrations (additive migration check)
+        run: npx prisma migrate deploy
+      - name: Run test suite
+        run: npm test
+
+  build:
+    name: Production build
+    runs-on: ubuntu-latest
+    env:
+      # Build-time placeholders only; real secrets are injected at deploy time.
+      DATABASE_URL: postgresql://build:build@localhost:5432/kami_build
+      NEXT_PUBLIC_APP_URL: https://kami.example.com
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Generate Prisma client
+        run: npx prisma generate
+      - name: Next.js production build
+        run: npm run build

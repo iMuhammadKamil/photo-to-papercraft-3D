@@ -8,6 +8,32 @@ import { withApiHandler } from "@/server/http/api-handler";
 import { apiSuccess } from "@/server/http/api-response";
 import { THEME_PREFERENCES } from "@/shared/types/domain";
 
+/** GET /api/account/profile — the signed-in user's profile and preferences. */
+export const GET = withApiHandler(async (request: NextRequest, ctx) => {
+  const db = getDbClient();
+  const sessionUser = await requireUser(request, db);
+  const user = await db.user.findUnique({
+    where: { id: sessionUser.id },
+    select: {
+      id: true,
+      email: true,
+      name: true,
+      avatarUrl: true,
+      role: true,
+      themePreference: true,
+      notifyInApp: true,
+      notifyEmail: true,
+      notifyBrowser: true,
+    },
+  });
+  if (!user) {
+    // Session valid but user row gone (deleted account): force re-auth.
+    const { UnauthorizedError } = await import("@/server/http/errors");
+    throw new UnauthorizedError();
+  }
+  return apiSuccess({ profile: user }, { requestId: ctx.requestId });
+});
+
 const updateProfileSchema = z
   .object({
     name: z

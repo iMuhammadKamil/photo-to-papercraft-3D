@@ -122,7 +122,7 @@ export function normalizeCheckpointJson(raw: unknown): JobCheckpointState {
   return { stages: { ...stages }, lastCompletedStage };
 }
 
-function formatJobView(row: {
+export function formatJobView(row: {
   id: string;
   userId: string | null;
   guestSessionId: string | null;
@@ -192,6 +192,43 @@ const JOB_INCLUDE_STAGES = {
     },
   },
 };
+
+/**
+ * Lists a caller's generation jobs (owner user or guest session) with
+ * optional status filter, pagination and ordering. Powers the dashboard
+ * history view.
+ */
+export async function listGenerationJobs(params: {
+  userId: string | null;
+  guestSessionId: string | null;
+  status?: GenerationJobStatus;
+  page: number;
+  pageSize: number;
+  sort?: "newest" | "oldest";
+  db?: PrismaClient;
+}): Promise<{ jobs: GenerationJobView[]; total: number }> {
+  const db = params.db ?? getDbClient();
+  const ownerWhere = params.userId
+    ? { userId: params.userId }
+    : { guestSessionId: params.guestSessionId };
+  const where: Prisma.GenerationJobWhereInput = {
+    ...ownerWhere,
+    ...(params.status ? { status: params.status } : {}),
+  };
+
+  const [rows, total] = await Promise.all([
+    db.generationJob.findMany({
+      where,
+      orderBy: { createdAt: params.sort === "oldest" ? "asc" : "desc" },
+      skip: (params.page - 1) * params.pageSize,
+      take: params.pageSize,
+      include: JOB_INCLUDE_STAGES,
+    }),
+    db.generationJob.count({ where }),
+  ]);
+
+  return { jobs: rows.map((row) => formatJobView(row)), total };
+}
 
 /**
  * Ownership & RBAC guard for generation jobs:

@@ -43,3 +43,10 @@ next-env.d.ts
 
 # local dev/test object storage fallback
 /.local-storage/
+
+# Local backups and sensitive archives
+*.dump
+*.zip
+*.backup
+/.security-fix-backup*/
+/is service is not configured.*

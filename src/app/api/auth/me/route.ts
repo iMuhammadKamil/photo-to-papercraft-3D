@@ -4,13 +4,26 @@ import { getDbClient } from "@/server/db/client";
 import { getCurrentAuth } from "@/server/auth/current-auth";
 import { withApiHandler } from "@/server/http/api-handler";
 import { apiSuccess } from "@/server/http/api-response";
+import { getUserQuotaSnapshot } from "@/server/quotas/quota-service";
 
 export const GET = withApiHandler(async (request: NextRequest, ctx) => {
-  const auth = await getCurrentAuth(request, getDbClient());
+  const db = getDbClient();
+  const auth = await getCurrentAuth(request, db);
 
   if (auth.kind === "user") {
+    const quota = await getUserQuotaSnapshot(auth.user.id, db);
+    const storage = await db.project.aggregate({
+      where: { userId: auth.user.id },
+      _sum: { totalStorageBytes: true },
+    });
     return apiSuccess(
-      { authenticated: true, identity: "user", user: auth.user },
+      {
+        authenticated: true,
+        identity: "user",
+        user: auth.user,
+        quota,
+        storageUsedBytes: storage._sum.totalStorageBytes ?? 0,
+      },
       { requestId: ctx.requestId }
     );
   }

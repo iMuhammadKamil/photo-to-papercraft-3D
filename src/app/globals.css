@@ -1,20 +1,62 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
   --kami-paper: #faf8f5;
   --kami-board: #f5f4f1;
   --kami-ink: #171717;
-  --kami-muted: #737373;
+  --kami-muted: #666666;
   --kami-border: #e5e5e5;
+  /* Brand accent for decorative surfaces (logo, borders, gradients). */
   --kami-vermilion: #e25d3b;
   --kami-indigo: #2b5b84;
+  /* WCAG AA accent tokens: text/links and solid surfaces under white text. */
+  --kami-accent-text: #b94c30;
+  --kami-accent-surface: #b94c30;
+  --kami-indigo-text: #2b5b84;
+  --kami-surface: #ffffff;
+  --kami-surface-2: #f5f4f1;
+  --kami-surface-3: #eeeeea;
+  --kami-success: #1a7f4e;
+  --kami-warning: #b45309;
+  --kami-danger: #c23b22;
   --font-sans: "Inter", "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: "JetBrains Mono", "Geist Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+}
+
+.dark {
+  --kami-paper: #131110;
+  --kami-board: #1b1815;
+  --kami-ink: #f3efe9;
+  --kami-muted: #a8a29e;
+  --kami-border: #2e2a26;
+  --kami-accent-text: #ff7449;
+  --kami-indigo-text: #4589c2;
+  --kami-surface: #1b1815;
+  --kami-surface-2: #23201c;
+  --kami-surface-3: #2c2823;
+  --kami-success: #4ade80;
+  --kami-warning: #fbbf24;
+  --kami-danger: #f87171;
 }
 
 @theme inline {
   --color-background: var(--kami-paper);
   --color-foreground: var(--kami-ink);
+  --color-kami-paper: var(--kami-paper);
+  --color-kami-board: var(--kami-board);
+  --color-kami-ink: var(--kami-ink);
+  --color-kami-muted: var(--kami-muted);
+  --color-kami-border: var(--kami-border);
+  --color-kami-vermilion: var(--kami-vermilion);
+  --color-kami-indigo: var(--kami-indigo);
+  --color-kami-surface: var(--kami-surface);
+  --color-kami-surface-2: var(--kami-surface-2);
+  --color-kami-surface-3: var(--kami-surface-3);
+  --color-kami-success: var(--kami-success);
+  --color-kami-warning: var(--kami-warning);
+  --color-kami-danger: var(--kami-danger);
   --font-sans: var(--font-sans);
   --font-mono: var(--font-mono);
 }
@@ -26,6 +68,68 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
+
+/* ── Kami design system primitives (theme-aware) ─────────────────────── */
+@layer components {
+  .kami-card {
+    background: var(--kami-surface);
+    border: 1px solid var(--kami-border);
+    border-radius: 1rem;
+  }
+
+  .kami-input {
+    width: 100%;
+    background: var(--kami-surface);
+    border: 1px solid var(--kami-border);
+    border-radius: 0.625rem;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.875rem;
+    color: var(--kami-ink);
+    outline: none;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  .kami-input:focus-visible {
+    border-color: var(--kami-vermilion);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--kami-vermilion) 25%, transparent);
+  }
+
+  .kami-input::placeholder {
+    color: var(--kami-muted);
+  }
+
+  .kami-label {
+    display: block;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: var(--kami-muted);
+    margin-bottom: 0.375rem;
+  }
+
+  .kami-focus:focus-visible {
+    outline: 2px solid var(--kami-accent-text);
+    outline-offset: 2px;
+  }
+}
+
+/* Skip link (accessibility) */
+.kami-skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 100;
+  background: var(--kami-accent-surface);
+  color: #fff;
+  padding: 0.5rem 1rem;
+  border-radius: 0 0 0.5rem 0.5rem;
+}
+
+.kami-skip-link:focus {
+  left: 0;
+}
+
 
 /* Custom precision range slider for the Fold Animation Dock */
 input[type="range"].kami-slider {
@@ -62,7 +166,7 @@ input[type="range"].kami-slider::-webkit-slider-thumb {
 
 input[type="range"].kami-slider::-webkit-slider-thumb:hover {
   transform: scale(1.15);
-  background: #e25d3b;
+  background: var(--kami-accent-text);
 }
 
 @page {
@@ -113,5 +217,17 @@ input[type="range"].kami-slider::-webkit-slider-thumb:hover {
   .print-only-sheet:last-child {
     break-after: auto;
     page-break-after: auto;
+  }
+}
+
+/* Respect users who prefer reduced motion (WCAG 2.2 AA). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

@@ -15,17 +15,70 @@ import {
   ValidationError,
 } from "@/server/http/errors";
 import { getClientIp } from "@/server/http/request-utils";
-import { createGenerationJob, failJobStage } from "@/server/jobs/job-service";
+import { createGenerationJob, failJobStage, listGenerationJobs } from "@/server/jobs/job-service";
 import { createJobQueueDispatcher } from "@/server/jobs/worker-dispatcher";
 import { registerKamiGenerationStageExecutors } from "@/server/jobs/stage-executors";
 import { assertGenerationQuotaAvailable } from "@/server/quotas/quota-service";
 import { getEffectiveSystemSettings } from "@/server/repositories/system-settings.repo";
 import { validateUploadedImageBuffer } from "@/server/security/file-validator";
-import { enforceRateLimit } from "@/server/security/rate-limit";
+import { enforceRequestRateLimit } from "@/server/security/rate-limit";
 import { createStorageService } from "@/server/storage/storage-service";
-import { qualityLevelSchema } from "@/shared/schemas/common.schema";
+import { paginationQuerySchema, qualityLevelSchema } from "@/shared/schemas/common.schema";
+import { z } from "zod";
 
 const GENERATION_CREATE_RATE_LIMIT = { limit: 10, windowMs: 60_000 } as const;
+
+/**
+ * GET /api/generations — the caller's generation history (user or guest)
+ * with status filter, ordering and pagination. Powers the dashboard history
+ * view and guest demo history.
+ */
+export const GET = withApiHandler(async (request: NextRequest, ctx) => {
+  const db = getDbClient();
+  const auth = await getCurrentAuth(request, db);
+  if (auth.kind === "anonymous") {
+    throw new UnauthorizedError(
+      "Sign in or initialize a guest demo session to view generation history."
+    );
+  }
+
+  const query = paginationQuerySchema
+    .extend({
+      status: z
+        .enum(["PENDING", "IN_PROGRESS", "COMPLETED", "FAILED", "CANCELED", "ALL"])
+        .default("ALL"),
+      sort: z.enum(["newest", "oldest"]).default("newest"),
+    })
+    .parse({
+      page: request.nextUrl.searchParams.get("page") ?? undefined,
+      pageSize: request.nextUrl.searchParams.get("pageSize") ?? undefined,
+      status: request.nextUrl.searchParams.get("status") ?? undefined,
+      sort: request.nextUrl.searchParams.get("sort") ?? undefined,
+    });
+
+  const result = await listGenerationJobs({
+    userId: auth.kind === "user" ? auth.user.id : null,
+    guestSessionId: auth.kind === "guest" ? auth.guest.id : null,
+    status: query.status === "ALL" ? undefined : query.status,
+    page: query.page,
+    pageSize: query.pageSize,
+    sort: query.sort,
+    db,
+  });
+
+  return apiSuccess(
+    {
+      jobs: result.jobs,
+      pagination: {
+        page: query.page,
+        pageSize: query.pageSize,
+        total: result.total,
+        totalPages: Math.max(1, Math.ceil(result.total / query.pageSize)),
+      },
+    },
+    { requestId: ctx.requestId }
+  );
+});
 
 const MIME_TO_EXT: Record<AllowedImageMimeType, string> = {
   "image/jpeg": "jpg",
@@ -87,7 +140,7 @@ async function parseMultipartUpload(request: NextRequest): Promise<{
 
 export const POST = withApiHandler(async (request: NextRequest, ctx) => {
   const env = getServerEnv();
-  enforceRateLimit(
+  await enforceRequestRateLimit(
     getClientIp(request),
     { bucket: "generations-create", ...GENERATION_CREATE_RATE_LIMIT },
     env.RATE_LIMIT_SALT

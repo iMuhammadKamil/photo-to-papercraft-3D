@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { resolveCspHeaders } from "@/server/security/csp";
 
 const REQUEST_ID_HEADER = "x-request-id";
 
@@ -26,6 +27,25 @@ export function proxy(request: NextRequest): NextResponse {
     "Permissions-Policy",
     "camera=(), microphone=(), geolocation=()"
   );
+  // HSTS only behind production HTTPS; dev/test responses stay unchanged.
+  const isProduction = process.env.NODE_ENV === "production";
+  if (isProduction) {
+    response.headers.set(
+      "Strict-Transport-Security",
+      "max-age=63072000; includeSubDomains"
+    );
+  }
+
+  // Staged CSP: report-only until CSP_ENFORCE=true flips it to enforcing.
+  // Nothing is ever blocked in report-only mode, so Next.js, Three.js, auth
+  // and storage integrations keep working unconditionally.
+  const cspHeaders = resolveCspHeaders({
+    production: isProduction,
+    cspEnforce: process.env.CSP_ENFORCE,
+  });
+  for (const [header, value] of Object.entries(cspHeaders)) {
+    response.headers.set(header, value);
+  }
 
   return response;
 }

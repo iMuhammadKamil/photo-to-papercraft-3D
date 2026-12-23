@@ -11,7 +11,7 @@ import { withApiHandler } from "@/server/http/api-handler";
 import { apiErrorFromUnknown, apiSuccess } from "@/server/http/api-response";
 import { ServiceUnavailableError } from "@/server/http/errors";
 import { getClientIp } from "@/server/http/request-utils";
-import { enforceRateLimit } from "@/server/security/rate-limit";
+import { enforceRequestRateLimit } from "@/server/security/rate-limit";
 
 const deleteAccountSchema = z.object({
   confirmation: z.string().min(1),
@@ -20,7 +20,7 @@ const deleteAccountSchema = z.object({
 
 export const DELETE = withApiHandler(async (request: NextRequest, ctx) => {
   const env = getServerEnv();
-  enforceRateLimit(
+  await enforceRequestRateLimit(
     getClientIp(request),
     { bucket: "account-delete", ...AUTH_CONSTANTS.AUTH_RATE_LIMIT },
     env.RATE_LIMIT_SALT

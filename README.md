@@ -1,36 +1,62 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Kami 3D Papercraft Studio
 
-## Getting Started
+Turn any photo into a buildable low-poly papercraft sculpture: AI vision
+analysis decomposes your subject into geometric modules, image-to-3D providers
+sculpt the mesh, and the pipeline unfolds it into print-ready A4 sheets with an
+interactive 3D workbench, educational part guides and GLB/OBJ/STL exports.
 
-First, run the development server:
+## Stack
+
+- **Next.js 16.4.6** (App Router) · React 19 · TypeScript (strict)
+- **PostgreSQL 16** via Prisma 6.19.3 (additive migrations only)
+- **Cloudflare R2** (S3-compatible) private artifact storage with signed URLs
+- **AI providers**: Gemini vision + Meshy/Tripo image-to-3D, managed in an
+  encrypted provider registry with automatic failover
+- Tailwind CSS v4 design system, light/dark/system themes, WCAG 2.2 AA tokens
+
+## Getting started
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm ci
+cp .env.example .env          # fill in DATABASE_URL at minimum
+npx prisma migrate deploy     # or: npx prisma db push for scratch setups
+npm run dev                   # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+The app degrades honestly without AI credentials: the preset studio demo
+(`/studio`) works fully offline, while AI analysis and 3D generation return
+explicit "not configured" errors instead of fake results.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Scripts
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | development server |
+| `npm run build` / `npm run start` | production build & serve |
+| `npm test` | unit + integration tests (live PostgreSQL) |
+| `npm run lint` | ESLint |
+| `npx tsc --noEmit` | typecheck |
+| `./scripts/backup-db.sh <url> [dir]` | timestamped PostgreSQL backup |
 
-## Learn More
+## Documentation
 
-To learn more about Next.js, take a look at the following resources:
+- **[DEPLOYMENT.md](./DEPLOYMENT.md)** — environment matrix, deploy procedure,
+  backups, security posture and operational notes.
+- `prisma/schema.prisma` — data model (users, guest sessions, generation jobs
+  with 9-stage checkpoints, projects, model parts, papercraft documents,
+  assembly guides, notifications, audit logs).
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Security highlights
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Streamed request-body size limits before JSON parsing · magic-byte upload
+validation · production-only `AUTH_SECRET`/`SERVER_ENCRYPTION_KEY` enforcement ·
+HSTS + hardened headers via the Next 16 proxy · per-process or shared-PostgreSQL
+rate limiting · ownership checks on every resource · admin RBAC with audit log ·
+encrypted provider credentials · staged Content-Security-Policy
+(report-only → enforce via `CSP_ENFORCE=true`).
 
-## Deploy on Vercel
+## CI
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+`.github/workflows/ci.yml` runs ESLint, TypeScript, the full test suite against
+a PostgreSQL 16 service, the additive-migration check and the production build
+on every push/PR to `main` and `dev/**`.

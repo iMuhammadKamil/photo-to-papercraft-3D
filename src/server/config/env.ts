@@ -58,6 +58,10 @@ export const serverEnvSchema = z
       .min(8, "RATE_LIMIT_SALT must be at least 8 characters.")
       .default("kami-local-rate-limit-salt"),
 
+    // Rate-limit store: per-process memory (default) or shared PostgreSQL
+    // sliding window, safe across multiple application instances.
+    RATE_LIMIT_STORE: z.enum(["memory", "postgres"]).default("memory"),
+
     // Phase 2+: Auth & Cloudflare R2 Storage (optional in Phase 1)
     AUTH_SECRET: emptyToUndefined(z.string().min(16)),
     GOOGLE_CLIENT_ID: emptyToUndefined(z.string()),
@@ -92,6 +96,14 @@ export const serverEnvSchema = z
         code: z.ZodIssueCode.custom,
         path: ["SERVER_ENCRYPTION_KEY"],
         message: "SERVER_ENCRYPTION_KEY is required in production.",
+      });
+    }
+
+    if (data.NODE_ENV === "production" && !data.AUTH_SECRET) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["AUTH_SECRET"],
+        message: "AUTH_SECRET is required in production.",
       });
     }
 

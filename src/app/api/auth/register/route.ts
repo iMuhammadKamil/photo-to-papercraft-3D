@@ -13,7 +13,7 @@ import { withApiHandler } from "@/server/http/api-handler";
 import { apiSuccess } from "@/server/http/api-response";
 import { ConflictError } from "@/server/http/errors";
 import { getClientIp } from "@/server/http/request-utils";
-import { enforceRateLimit } from "@/server/security/rate-limit";
+import { enforceRequestRateLimit } from "@/server/security/rate-limit";
 
 const registerSchema = z.object({
   email: z.string().trim().toLowerCase().email("A valid email is required."),
@@ -26,7 +26,7 @@ const registerSchema = z.object({
 
 export const POST = withApiHandler(async (request: NextRequest, ctx) => {
   const env = getServerEnv();
-  enforceRateLimit(
+  await enforceRequestRateLimit(
     getClientIp(request),
     { bucket: "auth-register", ...AUTH_CONSTANTS.AUTH_RATE_LIMIT },
     env.RATE_LIMIT_SALT

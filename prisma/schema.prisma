@@ -527,3 +527,13 @@ model AdminAuditLog {
   @@index([action, createdAt(sort: Desc)])
   @@map("admin_audit_logs")
 }
+
+/// Shared sliding-window rate-limit hit store (RATE_LIMIT_STORE=postgres).
+model RateLimitHit {
+  id        String   @id @default(uuid()) @db.Uuid
+  bucketKey String   @map("bucket_key")
+  hitAt     DateTime @default(now()) @map("hit_at")
+
+  @@index([bucketKey, hitAt])
+  @@map("rate_limit_hits")
+}

@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { UPLOAD_CONSTRAINTS } from "@/server/config/constants";
-import { ValidationError } from "@/server/http/errors";
+import { RateLimitError, ValidationError } from "@/server/http/errors";
+import { readBodyWithCap } from "@/server/http/read-body-with-cap";
+import { getClientIp } from "@/server/http/request-utils";
+import { enforceRequestRateLimit } from "@/server/security/rate-limit";
+import { MAX_ANALYZE_IMAGE_BODY_BYTES } from "@/server/http/request-body-limit";
 import { validateUploadedImageBuffer } from "@/server/security/file-validator";
 import { PRESET_ANALYSES, PresetKey } from "@/data/presets";
 import { AnalysisResult, AnalyzedPartSpec, DetailLevel } from "@/types/papercraft";
@@ -127,8 +131,17 @@ function normalizeGeminiPayload(raw: Record<string, unknown>): AnalysisResult | 
 }
 
 
+const ANALYZE_IMAGE_RATE_LIMIT = { limit: 20, windowMs: 60_000 } as const;
+
 export async function POST(request: NextRequest) {
   try {
+    // Cost-control rate limit: this endpoint proxies the paid vision model
+    // whenever GEMINI_API_KEY is configured.
+    await enforceRequestRateLimit(
+      getClientIp(request),
+      { bucket: "analyze-image", ...ANALYZE_IMAGE_RATE_LIMIT }
+    );
+
     let body: {
       imageBase64?: string;
       mimeType?: string;
@@ -137,8 +150,40 @@ export async function POST(request: NextRequest) {
       presetHint?: PresetKey;
     };
 
+    // Body size limit enforced on the stream BEFORE any JSON parsing.
+    // Fast path: an over-limit Content-Length is rejected without reading.
+    // A missing Content-Length is NOT rejected — the streamed cap below
+    // still guarantees the limit against the actual body.
+    const contentLengthHeader = request.headers.get("content-length");
+    const declaredContentLength = contentLengthHeader
+      ? Number(contentLengthHeader)
+      : null;
+    if (
+      declaredContentLength !== null &&
+      Number.isFinite(declaredContentLength) &&
+      declaredContentLength > MAX_ANALYZE_IMAGE_BODY_BYTES
+    ) {
+      return NextResponse.json(
+        { error: "Request body exceeds the maximum permitted size." },
+        { status: 413 }
+      );
+    }
+
+    const readResult = await readBodyWithCap(
+      request.body,
+      MAX_ANALYZE_IMAGE_BODY_BYTES
+    );
+    if (!readResult.ok) {
+      return NextResponse.json(
+        { error: "Request body exceeds the maximum permitted size." },
+        { status: 413 }
+      );
+    }
+
     try {
-      body = await request.json();
+      body = readResult.text
+        ? (JSON.parse(readResult.text) as typeof body)
+        : {};
     } catch {
       return NextResponse.json({ error: "Invalid JSON request." }, { status: 400 });
     }
@@ -312,6 +357,12 @@ Keep dimensions between 0.22 and 1.5 so the modular parts fit together proportio
 
     return NextResponse.json(normalized);
   } catch (error) {
+    if (error instanceof RateLimitError) {
+      return NextResponse.json(
+        { error: "Too many image analyses. Please wait a moment and try again." },
+        { status: 429, headers: { "Retry-After": String(error.retryAfterSeconds) } }
+      );
+    }
     if (error instanceof ValidationError) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }

@@ -15,7 +15,7 @@ import {
 } from "@/server/jobs/job-service";
 import { createJobQueueDispatcher } from "@/server/jobs/worker-dispatcher";
 import { assertGenerationQuotaAvailable } from "@/server/quotas/quota-service";
-import { enforceRateLimit } from "@/server/security/rate-limit";
+import { enforceRequestRateLimit } from "@/server/security/rate-limit";
 import { uuidSchema } from "@/shared/schemas/common.schema";
 
 const GENERATION_RETRY_RATE_LIMIT = { limit: 10, windowMs: 60_000 } as const;
@@ -23,7 +23,7 @@ const GENERATION_RETRY_RATE_LIMIT = { limit: 10, windowMs: 60_000 } as const;
 export const POST = withApiHandler<{ jobId: string }>(
   async (request: NextRequest, ctx) => {
     const env = getServerEnv();
-    enforceRateLimit(
+    await enforceRequestRateLimit(
       getClientIp(request),
       { bucket: "generations-retry", ...GENERATION_RETRY_RATE_LIMIT },
       env.RATE_LIMIT_SALT

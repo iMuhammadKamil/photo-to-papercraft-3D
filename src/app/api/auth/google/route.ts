@@ -13,11 +13,11 @@ import {
 import { withApiHandler } from "@/server/http/api-handler";
 import { ServiceUnavailableError } from "@/server/http/errors";
 import { getClientIp } from "@/server/http/request-utils";
-import { enforceRateLimit } from "@/server/security/rate-limit";
+import { enforceRequestRateLimit } from "@/server/security/rate-limit";
 
 export const GET = withApiHandler(async (request: NextRequest) => {
   const env = getServerEnv();
-  enforceRateLimit(
+  await enforceRequestRateLimit(
     getClientIp(request),
     { bucket: "auth-google-start", ...AUTH_CONSTANTS.AUTH_RATE_LIMIT },
     env.RATE_LIMIT_SALT

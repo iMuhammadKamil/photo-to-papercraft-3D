@@ -19,7 +19,7 @@ import {
 import { apiErrorFromUnknown, resolveRequestId } from "@/server/http/api-response";
 import { ServiceUnavailableError, UnauthorizedError, ValidationError } from "@/server/http/errors";
 import { getClientIp } from "@/server/http/request-utils";
-import { enforceRateLimit } from "@/server/security/rate-limit";
+import { enforceRequestRateLimit } from "@/server/security/rate-limit";
 
 function clearOAuthStateCookie(response: NextResponse): NextResponse {
   response.cookies.set(
@@ -35,7 +35,7 @@ export async function GET(request: NextRequest): Promise<Response> {
 
   try {
     const env = getServerEnv();
-    enforceRateLimit(
+    await enforceRequestRateLimit(
       getClientIp(request),
       { bucket: "auth-google-callback", ...AUTH_CONSTANTS.AUTH_RATE_LIMIT },
       env.RATE_LIMIT_SALT

@@ -333,6 +333,7 @@ describe("Worker HMAC-SHA256 Authentication & Queue Dispatcher Config", () => {
       NODE_ENV: "production",
       DATABASE_URL: "postgresql://u:p@ep.neon.tech/kami",
       SERVER_ENCRYPTION_KEY: validKey,
+      AUTH_SECRET: crypto.randomBytes(32).toString("base64"),
       RATE_LIMIT_SALT: "prod-salt-1234",
     });
 

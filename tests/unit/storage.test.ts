@@ -147,6 +147,7 @@ describe("Production R2 Fail-Safe & Env Validation", () => {
       NODE_ENV: "production",
       DATABASE_URL: "postgresql://u:p@ep-pooler.neon.tech/kami",
       SERVER_ENCRYPTION_KEY: VALID_ENC_KEY,
+      AUTH_SECRET: "prod-auth-secret-0123456789-0123456789",
       RATE_LIMIT_SALT: "production-salt-1234",
     });
 
@@ -165,6 +166,7 @@ describe("Production R2 Fail-Safe & Env Validation", () => {
       NODE_ENV: "production",
       DATABASE_URL: "postgresql://u:p@ep-pooler.neon.tech/kami",
       SERVER_ENCRYPTION_KEY: VALID_ENC_KEY,
+      AUTH_SECRET: "prod-auth-secret-0123456789-0123456789",
       RATE_LIMIT_SALT: "production-salt-1234",
       R2_ACCOUNT_ID: "acct123",
       STORAGE_BUCKET_NAME: "kami-papercraft-private",

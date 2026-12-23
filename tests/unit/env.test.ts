@@ -13,6 +13,7 @@ import { GENERATION_STAGES } from "@/shared/types/domain";
 
 describe("Server Environment Validator (env.ts)", () => {
   const validKey32 = crypto.randomBytes(32).toString("base64");
+  const validAuthSecret = crypto.randomBytes(32).toString("base64");
 
   it("parses valid local development config and falls back DIRECT_DATABASE_URL to DATABASE_URL", () => {
     const env = parseServerEnv({
@@ -40,7 +41,7 @@ describe("Server Environment Validator (env.ts)", () => {
     ).toThrow(EnvConfigurationError);
   });
 
-  it("requires a 32-byte base64 SERVER_ENCRYPTION_KEY in production", () => {
+  it("requires a 32-byte base64 SERVER_ENCRYPTION_KEY and AUTH_SECRET in production", () => {
     expect(() =>
       parseServerEnv({
         NODE_ENV: "production",
@@ -48,16 +49,39 @@ describe("Server Environment Validator (env.ts)", () => {
       })
     ).toThrow(EnvConfigurationError);
 
+    expect(() =>
+      parseServerEnv({
+        NODE_ENV: "production",
+        DATABASE_URL: "postgresql://user:pass@ep-pooler.neon.tech/kami",
+        DIRECT_DATABASE_URL: "postgresql://user:pass@ep-direct.neon.tech/kami",
+        SERVER_ENCRYPTION_KEY: validKey32,
+        RATE_LIMIT_SALT: "production-salt-1234",
+      })
+    ).toThrow(/AUTH_SECRET/);
+
     const prodEnv = parseServerEnv({
       NODE_ENV: "production",
       DATABASE_URL: "postgresql://user:pass@ep-pooler.neon.tech/kami",
       DIRECT_DATABASE_URL: "postgresql://user:pass@ep-direct.neon.tech/kami",
       SERVER_ENCRYPTION_KEY: validKey32,
+      AUTH_SECRET: validAuthSecret,
       RATE_LIMIT_SALT: "production-salt-1234",
     });
 
     expect(prodEnv.SERVER_ENCRYPTION_KEY).toBe(validKey32);
+    expect(prodEnv.AUTH_SECRET).toBe(validAuthSecret);
     expect(prodEnv.resolvedDirectDatabaseUrl).toContain("ep-direct.neon.tech");
+  });
+
+  it("keeps AUTH_SECRET optional outside production", () => {
+    const devEnv = parseServerEnv({
+      NODE_ENV: "development",
+      DATABASE_URL:
+        "postgresql://kami_user:local_pass@localhost:5432/kami_studio?schema=public",
+      AUTH_SECRET: "",
+    });
+    expect(devEnv.AUTH_SECRET).toBeUndefined();
+    expect(devEnv.RATE_LIMIT_STORE).toBe("memory");
   });
 
   it("rejects malformed SERVER_ENCRYPTION_KEY length", () => {
