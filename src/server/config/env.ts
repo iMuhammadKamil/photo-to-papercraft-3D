@@ -19,23 +19,40 @@ const postgresUrlSchema = z
     }
   );
 
+/**
+ * Detects the two most common wrong formats so the operator gets an
+ * actionable message instead of a generic validation failure (the #1 cause
+ * of "registration/login/OAuth all broken at once").
+ *
+ * A Base64 32-byte key is exactly 44 chars and ends with '='.
+ * `openssl rand -hex 32` yields 64 hex chars (decodes to 48 bytes — rejected).
+ */
+export function describeEncryptionKeyProblem(
+  val: string
+): string | null {
+  const trimmed = val.trim();
+  const buf = Buffer.from(trimmed, "base64");
+  if (buf.length === 32) return null;
+  const base =
+    "SERVER_ENCRYPTION_KEY must be a Base64-encoded 32-byte key (44 base64 chars).";
+  if (trimmed.length === 64 && /^[0-9a-fA-F]+$/.test(trimmed)) {
+    return `${base} The provided value is 64 hex characters (openssl rand -hex 32 format) — regenerate with: openssl rand -base64 32`;
+  }
+  if (trimmed.length === 32 && /^[0-9a-fA-F]+$/.test(trimmed)) {
+    return `${base} The provided value is 32 hex characters (openssl rand -hex 16 format) — regenerate with: openssl rand -base64 32`;
+  }
+  return `${base} Generate one with: openssl rand -base64 32`;
+}
+
 const base64Key32BytesSchema = z
   .string()
   .trim()
-  .refine(
-    (val) => {
-      try {
-        const buf = Buffer.from(val, "base64");
-        return buf.length === 32;
-      } catch {
-        return false;
-      }
-    },
-    {
-      message:
-        "SERVER_ENCRYPTION_KEY must be a Base64-encoded 32-byte key (44 base64 chars).",
+  .superRefine((val, ctx) => {
+    const problem = describeEncryptionKeyProblem(val);
+    if (problem) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: problem });
     }
-  );
+  });
 
 export const serverEnvSchema = z
   .object({

@@ -1,5 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { resolveCspHeaders } from "@/server/security/csp";
+import {
+  isAllowedMutationOrigin,
+  isMutatingMethod,
+} from "@/server/security/origin";
 
 const REQUEST_ID_HEADER = "x-request-id";
 
@@ -9,6 +13,32 @@ export function proxy(request: NextRequest): NextResponse {
     existingId && existingId.length <= 128
       ? existingId
       : globalThis.crypto.randomUUID();
+
+  // CSRF defense-in-depth: a mutating request that carries an Origin header
+  // must originate from this deployment (or the configured app URL). Requests
+  // without an Origin (curl, the HMAC worker) are unaffected.
+  if (isMutatingMethod(request.method)) {
+    const allowed = isAllowedMutationOrigin({
+      method: request.method,
+      originHeader: request.headers.get("origin"),
+      requestHost:
+        request.headers.get("x-forwarded-host") ?? request.headers.get("host"),
+      appUrl: process.env.APP_URL ?? null,
+      nextPublicAppUrl: process.env.NEXT_PUBLIC_APP_URL ?? null,
+    });
+    if (!allowed) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: "CSRF_ORIGIN_MISMATCH",
+            message: "Request origin is not allowed for this operation.",
+          },
+        },
+        { status: 403, headers: { "x-request-id": requestId } }
+      );
+    }
+  }
 
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set(REQUEST_ID_HEADER, requestId);

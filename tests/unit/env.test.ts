@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
+  describeEncryptionKeyProblem,
   EnvConfigurationError,
   parseServerEnv,
 } from "@/server/config/env";
@@ -92,6 +93,30 @@ describe("Server Environment Validator (env.ts)", () => {
         SERVER_ENCRYPTION_KEY: Buffer.from("too-short").toString("base64"),
       })
     ).toThrow(EnvConfigurationError);
+  });
+});
+
+describe("Encryption key diagnostics (env.ts)", () => {
+  const validKey32 = crypto.randomBytes(32).toString("base64");
+
+  it("accepts a valid 32-byte Base64 key", () => {
+    expect(describeEncryptionKeyProblem(validKey32)).toBeNull();
+  });
+
+  it("explains the openssl rand -hex 32 mistake", () => {
+    const msg = describeEncryptionKeyProblem(crypto.randomBytes(32).toString("hex"));
+    expect(msg).toContain("64 hex characters");
+    expect(msg).toContain("openssl rand -base64 32");
+  });
+
+  it("explains the openssl rand -hex 16 mistake", () => {
+    const msg = describeEncryptionKeyProblem(crypto.randomBytes(16).toString("hex"));
+    expect(msg).toContain("32 hex characters");
+  });
+
+  it("gives the generation command for any other invalid value", () => {
+    const msg = describeEncryptionKeyProblem("short");
+    expect(msg).toContain("openssl rand -base64 32");
   });
 });
 
