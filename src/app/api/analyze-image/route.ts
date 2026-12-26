@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { UPLOAD_CONSTRAINTS } from "@/server/config/constants";
+import { GEMINI_MODEL } from "@/server/ai/gemini-model";
 import { RateLimitError, ValidationError } from "@/server/http/errors";
 import { readBodyWithCap } from "@/server/http/read-body-with-cap";
 import { getClientIp } from "@/server/http/request-utils";
@@ -287,7 +288,9 @@ Keep dimensions between 0.22 and 1.5 so the modular parts fit together proportio
 
     try {
       geminiRes = await fetch(
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" +
+        "https://generativelanguage.googleapis.com/v1beta/models/" +
+          encodeURIComponent(GEMINI_MODEL) +
+          ":generateContent?key=" +
           encodeURIComponent(apiKey),
         {
           method: "POST",
@@ -366,6 +369,7 @@ Keep dimensions between 0.22 and 1.5 so the modular parts fit together proportio
     if (error instanceof ValidationError) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
+    console.error("analyze-image failed:", error instanceof Error ? `${error.name}: ${error.message}` : "unknown");
 
     return NextResponse.json(
       { error: "An unexpected image analysis error occurred." },

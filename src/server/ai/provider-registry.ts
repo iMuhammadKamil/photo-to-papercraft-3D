@@ -35,6 +35,8 @@ const ENV_KEY_PATTERNS: Array<{
 ];
 
 export function resolveProviderApiKeyFromEnv(providerKey: string): string | null {
+  // Free local providers need no credential; any non-empty marker keeps them in the chain.
+  if (/^local/i.test(providerKey)) return "local";
   for (const pattern of ENV_KEY_PATTERNS) {
     if (pattern.providerRegex.test(providerKey)) {
       for (const envKey of pattern.envKeys) {

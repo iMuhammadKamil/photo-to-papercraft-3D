@@ -6,6 +6,7 @@ import {
   classifyHttpFailure,
 } from "@/server/ai/ai-gateway";
 import type { SubjectAnalysis } from "@/server/ai/vision-engine";
+import { GEMINI_MODEL } from "@/server/ai/gemini-model";
 
 /**
  * Phase 4 Learning Engine (Master Plan §5.4):
@@ -95,7 +96,7 @@ export async function generateEducationalContent(
   params: GenerateEducationalContentParams
 ): Promise<LearningEngineResult> {
   const fetchImpl = params.fetchImpl ?? fetch;
-  const model = params.model ?? "gemini-2.5-flash";
+  const model = params.model ?? GEMINI_MODEL;
 
   const response = await fetchImpl(
     `${GEMINI_API_BASE}/${encodeURIComponent(model)}:generateContent`,

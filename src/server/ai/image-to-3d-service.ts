@@ -1,4 +1,5 @@
 import "server-only";
+import { buildLocalReliefGlb, buildLocalReliefTaskId } from "@/server/ai/local-relief-3d";
 import {
   ProviderPermanentError,
   ProviderTransientError,
@@ -318,7 +319,29 @@ export interface ImageTo3DProviderAdapter {
   poll(params: PollImageTo3DParams): Promise<Provider3DTask>;
 }
 
+async function submitLocalRelief(params: SubmitImageTo3DParams): Promise<string> {
+  return buildLocalReliefTaskId(
+    params.imageBytes,
+    params.qualityLevel.toUpperCase() as "SIMPLE" | "STANDARD" | "DETAILED"
+  );
+}
+
+async function pollLocalRelief(params: PollImageTo3DParams): Promise<Provider3DTask> {
+  const { glb, faceCount } = buildLocalReliefGlb(params.taskId);
+  return {
+    taskId: params.taskId,
+    status: "SUCCEEDED",
+    progressPercent: 100,
+    glbUrl: `data:model/gltf-binary;base64,${Buffer.from(glb).toString("base64")}`,
+    faceCount,
+    creditsConsumed: 0,
+  };
+}
+
 export function getImageTo3DAdapter(providerKey: string): ImageTo3DProviderAdapter {
+  if (providerKey.startsWith("local")) {
+    return { submit: submitLocalRelief, poll: pollLocalRelief };
+  }
   if (providerKey.startsWith("meshy")) {
     return { submit: submitMeshyTask, poll: pollMeshyTask };
   }

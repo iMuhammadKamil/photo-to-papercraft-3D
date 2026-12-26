@@ -5,6 +5,7 @@ import {
   ProviderTransientError,
 } from "@/server/ai/ai-gateway";
 import { classifyHttpFailure } from "@/server/ai/ai-gateway";
+import { GEMINI_MODEL } from "@/server/ai/gemini-model";
 
 /**
  * Phase 4 Vision Engine (Master Plan §5.1, §13.1):
@@ -113,7 +114,7 @@ export async function analyzeImageWithGemini(
   params: AnalyzeImageParams
 ): Promise<VisionEngineResult> {
   const fetchImpl = params.fetchImpl ?? fetch;
-  const model = params.model ?? "gemini-2.5-flash";
+  const model = params.model ?? GEMINI_MODEL;
   const targetParts =
     params.qualityLevel === "SIMPLE" ? 4 : params.qualityLevel === "DETAILED" ? 10 : 7;
 

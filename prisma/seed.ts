@@ -57,8 +57,8 @@ const DEFAULT_PROVIDERS: Array<{
   },
   {
     engineType: AiEngineType.IMAGE_TO_3D,
-    providerKey: "primary-image-to-3d",
-    displayName: "Primary Image-to-3D Geometry Engine",
+    providerKey: "local-relief",
+    displayName: "Local Relief 3D (free, built-in)",
     isPrimary: true,
     isBackup: false,
   },
