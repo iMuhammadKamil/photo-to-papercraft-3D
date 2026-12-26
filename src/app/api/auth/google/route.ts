@@ -23,7 +23,20 @@ export const GET = withApiHandler(async (request: NextRequest) => {
     env.RATE_LIMIT_SALT
   );
 
-  const config = resolveGoogleOAuthConfig(env);
+  let config: ReturnType<typeof resolveGoogleOAuthConfig>;
+  try {
+    config = resolveGoogleOAuthConfig(env);
+  } catch (err) {
+    if (request.headers.get("accept")?.includes("text/html")) {
+      const loginUrl = new URL("/login", env.APP_URL);
+      loginUrl.searchParams.set(
+        "oauth_error",
+        "Google sign-in is not configured yet. Please sign in with email or the demo account."
+      );
+      return NextResponse.redirect(loginUrl, { status: 302 });
+    }
+    throw err;
+  }
   if (!config.tokenEncryptionKeyBase64) {
     throw new ServiceUnavailableError(
       "Server token encryption key is not configured; refusing to start OAuth sign-in.",

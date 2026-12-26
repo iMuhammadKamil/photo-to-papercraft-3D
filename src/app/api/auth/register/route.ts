@@ -13,6 +13,7 @@ import { withApiHandler } from "@/server/http/api-handler";
 import { apiSuccess } from "@/server/http/api-response";
 import { ConflictError } from "@/server/http/errors";
 import { getClientIp } from "@/server/http/request-utils";
+import { sendTransactionalNotificationEmail } from "@/server/notifications/notification-service";
 import { enforceRequestRateLimit } from "@/server/security/rate-limit";
 
 const registerSchema = z.object({
@@ -53,6 +54,18 @@ export const POST = withApiHandler(async (request: NextRequest, ctx) => {
     ipAddress: getClientIp(request),
     userAgent: request.headers.get("user-agent"),
   });
+
+  // Best-effort welcome email: never delays or breaks registration.
+  const dashboardUrl = `${env.APP_URL.replace(/\/+$/, "")}/dashboard`;
+  void sendTransactionalNotificationEmail({
+    to: user.email,
+    badge: "Welcome",
+    subject: "Welcome to Kami 3D Papercraft Studio",
+    text: `Hi${user.name ? ` ${user.name}` : ""}, your free Kami Studio account is ready.\nYou have 5 AI 3D generations per month, 5 saved project slots, and full GLB, OBJ, STL and printable A4 PDF exports.`,
+    ctaLabel: "Open Your Dashboard",
+    ctaUrl: dashboardUrl,
+    env,
+  }).catch(() => undefined);
 
   const response = apiSuccess({ user }, { status: 201, requestId: ctx.requestId });
   response.cookies.set(

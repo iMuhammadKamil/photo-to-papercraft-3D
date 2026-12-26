@@ -108,6 +108,15 @@ export async function GET(request: NextRequest): Promise<Response> {
     return response;
   } catch (err) {
     // Always expire the state cookie on first callback attempt (prevents replay)
+    if (request.headers.get("accept")?.includes("text/html")) {
+      const appOrigin = process.env.APP_URL || request.nextUrl.origin;
+      const loginUrl = new URL("/login", appOrigin);
+      loginUrl.searchParams.set(
+        "oauth_error",
+        err instanceof Error ? err.message : "Google sign-in could not be completed."
+      );
+      return clearOAuthStateCookie(NextResponse.redirect(loginUrl, { status: 302 }));
+    }
     const errorResponse = apiErrorFromUnknown(err, { requestId });
     return clearOAuthStateCookie(errorResponse);
   }

@@ -5,6 +5,7 @@ import { getDbClient } from "@/server/db/client";
 import { withDbTransaction } from "@/server/db/transactions";
 import { ForbiddenError, NotFoundError } from "@/server/http/errors";
 import type { GenerationJobView } from "@/server/jobs/job-service";
+import { renderBrandedEmail } from "@/server/notifications/email-templates";
 
 export const RESEND_EMAILS_ENDPOINT = "https://api.resend.com/emails";
 
@@ -71,6 +72,10 @@ export async function sendTransactionalNotificationEmail(params: {
   to: string;
   subject: string;
   text: string;
+  html?: string;
+  ctaLabel?: string;
+  ctaUrl?: string;
+  badge?: string;
   env?: ServerEnv;
   fetchImpl?: typeof fetch;
 }): Promise<boolean> {
@@ -78,6 +83,22 @@ export async function sendTransactionalNotificationEmail(params: {
   if (!env.RESEND_API_KEY) {
     return false;
   }
+
+  // Use Resend's free-tier onboarding sender when EMAIL_FROM is still the placeholder default.
+  const fromAddress =
+    !env.EMAIL_FROM || env.EMAIL_FROM === "noreply@example.com"
+      ? "Kami Studio <onboarding@resend.dev>"
+      : env.EMAIL_FROM;
+
+  const html =
+    params.html ??
+    renderBrandedEmail({
+      badge: params.badge,
+      title: params.subject,
+      body: params.text,
+      ctaLabel: params.ctaLabel,
+      ctaUrl: params.ctaUrl,
+    });
 
   const fetcher = params.fetchImpl ?? fetch;
   try {
@@ -88,10 +109,11 @@ export async function sendTransactionalNotificationEmail(params: {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        from: env.EMAIL_FROM,
+        from: fromAddress,
         to: [params.to],
         subject: params.subject,
         text: params.text,
+        html,
       }),
     });
     return resp.ok;
