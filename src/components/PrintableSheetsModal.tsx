@@ -68,7 +68,7 @@ function IsometricSvgDiagram({
       ))}
 
       {diag.arrow && (
-        <g stroke="#E25D3B" strokeWidth="1.5" fill="#E25D3B">
+        <g stroke="#252525" strokeWidth="1.5" fill="#D0F701">
           <line
             x1={diag.arrow.from[0]}
             y1={diag.arrow.from[1]}
@@ -125,7 +125,7 @@ function CoverOverviewPage({
       {/* Top Brand Bar */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <span className="flex h-5 w-5 items-center justify-center rounded bg-[#E25D3B] text-white">
+          <span className="flex h-5 w-5 items-center justify-center rounded bg-[#252525] text-[#d0f701]">
             <Scissors className="h-3 w-3" />
           </span>
           <span className="text-sm font-bold tracking-tight text-neutral-900">
@@ -649,7 +649,7 @@ export function PrintableSheetsModal({
             type="button"
             onClick={onDownloadPdf}
             disabled={isExportingPdf}
-            className="flex items-center gap-2 rounded-xl border border-[#c94b2b] bg-[#E25D3B] px-4 py-2 text-xs font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] transition-all duration-150 ease-out hover:bg-[#d45130] active:scale-[0.98] disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-neutral-400 outline-none cursor-pointer"
+            className="flex items-center gap-2 rounded-xl border border-[#252525]/15 bg-[#d0f701] px-4 py-2 text-xs font-bold text-[#252525] transition-all duration-150 ease-out hover:brightness-95 active:scale-[0.98] disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-neutral-400 outline-none cursor-pointer"
           >
             <Download className="h-3.5 w-3.5" />
             {isExportingPdf ? "Exporting PDF..." : "Download Combined PDF"}

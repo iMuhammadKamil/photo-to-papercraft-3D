@@ -91,7 +91,7 @@ export function ControlSidebar({
       <header className="flex items-center justify-between border-b border-neutral-200/70 bg-white/90 px-5 py-3.5 backdrop-blur-md">
         <div className="flex items-center gap-3">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-neutral-900 bg-neutral-900 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.15)]">
-            <Scissors className="h-4 w-4 text-[#E25D3B]" />
+            <Scissors className="h-4 w-4 text-[#252525] dark:text-[#d0f701]" />
           </div>
           <div>
             <div className="flex items-center gap-2">
@@ -139,7 +139,7 @@ export function ControlSidebar({
             }}
             className={`group relative flex cursor-pointer items-center gap-3.5 rounded-xl border border-dashed p-3.5 shadow-sm transition-all duration-150 ease-out focus-visible:ring-2 focus-visible:ring-neutral-400 outline-none ${
               isDragging
-                ? "border-[#E25D3B] bg-[#E25D3B]/5"
+                ? "border-[#252525] bg-[#d0f701]/20 dark:border-[#d0f701]"
                 : "border-neutral-300/80 bg-white/90 hover:border-neutral-400 hover:bg-white"
             }`}
           >
@@ -161,7 +161,7 @@ export function ControlSidebar({
                 className="h-12 w-12 rounded-lg border border-neutral-200/80 object-cover shrink-0"
               />
             ) : (
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-neutral-200/80 bg-gradient-to-br from-[#FAF8F5] to-neutral-100 shadow-xs">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-neutral-200/80 bg-gradient-to-br from-[#F5F5F5] to-neutral-100 shadow-xs">
                 <svg
                   viewBox="0 0 36 36"
                   className="h-7 w-7 transition-transform duration-150 group-hover:scale-105"
@@ -196,8 +196,8 @@ export function ControlSidebar({
                       <polygon points="10,7 11,12 14,11" fill="#F2BEB0" />
                       <polygon points="26,7 25,12 22,11" fill="#F2BEB0" />
                       <polygon points="8,14 18,10 28,14 25,27 18,30 11,27" fill="#E07D3E" />
-                      <polygon points="16.5,10 19.5,10 21,21 15,21" fill="#FAF8F5" />
-                      <polygon points="12,21 18,19 24,21 18,30" fill="#FAF8F5" />
+                      <polygon points="16.5,10 19.5,10 21,21 15,21" fill="#F5F5F5" />
+                      <polygon points="12,21 18,19 24,21 18,30" fill="#F5F5F5" />
                       <circle cx="13.5" cy="18" r="1.3" fill="#1F1D1B" />
                       <circle cx="22.5" cy="18" r="1.3" fill="#1F1D1B" />
                       <polygon points="16,24 20,24 18,27" fill="#171717" />
@@ -209,7 +209,7 @@ export function ControlSidebar({
 
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5 text-sm font-medium text-neutral-900">
-                <Upload className="h-3.5 w-3.5 text-neutral-500 group-hover:text-[#E25D3B] transition-colors duration-150" />
+                <Upload className="h-3.5 w-3.5 text-neutral-500 group-hover:text-[#252525] dark:text-[#d0f701] transition-colors duration-150" />
                 <span>
                   {isAnalyzing
                     ? "Analyzing subject..."
@@ -261,7 +261,7 @@ export function ControlSidebar({
         <section className="rounded-xl border border-neutral-200/70 bg-white/90 p-3.5 shadow-sm">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#E25D3B]">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#252525] dark:text-[#d0f701]">
                 {model.source === "gemini" ? "Gemini Vision" : "Preset Blueprint"}
               </div>
               <h3 className="mt-0.5 truncate text-sm font-semibold tracking-tight text-neutral-900">
@@ -334,7 +334,7 @@ export function ControlSidebar({
             type="button"
             onClick={onRegenerate}
             disabled={isAnalyzing}
-            className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-[#c94b2b] bg-[#E25D3B] px-4 py-2.5 text-sm font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_1px_2px_rgba(0,0,0,0.08)] transition-all duration-150 ease-out hover:bg-[#d45130] active:scale-[0.98] disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-neutral-400 outline-none cursor-pointer"
+            className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-[#252525]/15 bg-[#d0f701] px-4 py-2.5 text-sm font-bold text-[#252525] shadow-xs transition-all duration-150 ease-out hover:brightness-95 active:scale-[0.98] disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-neutral-400 outline-none cursor-pointer"
           >
             <Sparkles className={`h-4 w-4 ${isAnalyzing ? "animate-spin" : ""}`} />
             <span>{isAnalyzing ? "Analyzing & Unfolding..." : "Generate Papercraft"}</span>
@@ -380,7 +380,7 @@ export function ControlSidebar({
                       <span
                         className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md font-mono text-xs font-bold transition-colors duration-150 ${
                           isSelected
-                            ? "bg-[#E25D3B] text-white"
+                            ? "bg-[#252525] text-[#d0f701]"
                             : "bg-neutral-900 text-white"
                         }`}
                       >
@@ -453,7 +453,7 @@ export function ControlSidebar({
             disabled={isExportingPdf}
             className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-neutral-900 bg-neutral-900 px-4 py-2.5 text-sm font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.15),0_1px_3px_rgba(0,0,0,0.12)] transition-all duration-150 ease-out hover:bg-neutral-800 active:scale-[0.98] disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-neutral-400 outline-none cursor-pointer"
           >
-            <Download className="h-4 w-4 text-[#E25D3B]" />
+            <Download className="h-4 w-4 text-[#252525] dark:text-[#d0f701]" />
             <span>
               {isExportingPdf ? "Building A4 PDF..." : "Print Cut & Fold Sheets"}
             </span>

@@ -15,8 +15,8 @@ export default function OpengraphImage() {
           flexDirection: "column",
           alignItems: "center",
           justifyContent: "center",
-          background: "linear-gradient(135deg, #faf8f5 0%, #f5f4f1 55%, #f0e4dc 100%)",
-          color: "#171717",
+          background: "#252525",
+          color: "#f5f5f5",
           fontFamily: "sans-serif",
         }}
       >
@@ -33,18 +33,18 @@ export default function OpengraphImage() {
               width: 64,
               height: 64,
               borderRadius: 16,
-              background: "#e25d3b",
+              background: "#d0f701",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              color: "#ffffff",
+              color: "#252525",
               fontSize: 34,
               fontWeight: 800,
             }}
           >
-            折
+            K
           </div>
-          <div style={{ fontSize: 30, fontWeight: 700, color: "#666666" }}>Kami Studio</div>
+          <div style={{ fontSize: 30, fontWeight: 700, color: "#929292" }}>Kami Studio</div>
         </div>
         <div
           style={{
@@ -52,13 +52,13 @@ export default function OpengraphImage() {
             fontSize: 64,
             fontWeight: 800,
             textAlign: "center",
-            maxWidth: 900,
-            lineHeight: 1.15,
+            maxWidth: 920,
+            lineHeight: 1.12,
           }}
         >
           Turn any photo into a buildable papercraft sculpture
         </div>
-        <div style={{ display: "flex", marginTop: 26, fontSize: 28, color: "#666666" }}>
+        <div style={{ display: "flex", marginTop: 26, fontSize: 28, color: "#929292" }}>
           AI 3D models · exploded views · print-ready A4 sheets
         </div>
         <div style={{ display: "flex", gap: 14, marginTop: 34 }}>
@@ -69,8 +69,8 @@ export default function OpengraphImage() {
                 width: 54,
                 height: 54,
                 borderRadius: 12,
-                background: ["#e25d3b", "#2b5b84", "#1a7f4e", "#b45309", "#6d4fa1"][index],
-                color: "#ffffff",
+                background: index % 2 === 0 ? "#d0f701" : "#f5f5f5",
+                color: "#252525",
                 fontSize: 24,
                 fontWeight: 800,
                 display: "flex",

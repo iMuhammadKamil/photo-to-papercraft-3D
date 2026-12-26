@@ -435,13 +435,13 @@ function FoldablePanelNode({
               wireframe={wireframe}
               transparent={isDimmed}
               opacity={isDimmed ? 0.25 : 1}
-              emissive={isSelected ? "#E25D3B" : "#1A1612"}
+              emissive={isSelected ? "#D0F701" : "#1A1A1A"}
               emissiveIntensity={isSelected ? 0.14 : 0.02}
             />
             {showEdges && !wireframe && (
               <Edges
                 threshold={1}
-                color={isSelected ? "#E25D3B" : "#38332E"}
+                color={isSelected ? "#D0F701" : "#252525"}
                 lineWidth={isSelected ? 1.8 : 0.9}
               />
             )}
@@ -916,7 +916,7 @@ export function PapercraftViewport({
       className="no-print relative flex-1 h-full overflow-hidden"
       style={{
         background:
-          "radial-gradient(circle at 52% 44%, #FFFFFF 0%, #FAF8F5 55%, #F1ECE3 100%)",
+          "radial-gradient(circle at 52% 44%, #FFFFFF 0%, #F5F5F5 60%, #E9E9E9 100%)",
       }}
     >
       {/* Three.js Canvas: Crisp Isometric Perspective (fov: 35) */}
@@ -927,7 +927,7 @@ export function PapercraftViewport({
         onPointerMissed={() => onSelectPart(null)}
         className="h-full w-full"
       >
-        <color attach="background" args={["#FAF8F5"]} />
+        <color attach="background" args={["#F5F5F5"]} />
 
         {/* Warm Ambient + 4-Angle Studio Lighting for Front, Right, Back & Left clarity */}
         <ambientLight intensity={0.55} color="#FFF8EE" />
@@ -1022,7 +1022,7 @@ export function PapercraftViewport({
       <div className="pointer-events-none absolute top-5 left-5 right-5 flex flex-wrap items-start justify-between gap-3">
         <div className="pointer-events-auto rounded-xl border border-neutral-200/80 bg-white/85 px-3.5 py-2.5 shadow-sm backdrop-blur-md">
           <div className="flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full bg-[#E25D3B]" />
+            <span className="h-2 w-2 rounded-full bg-[#D0F701] ring-1 ring-[#252525]/30" />
             <span className="text-sm font-semibold tracking-tight text-neutral-900">
               {model.name}
             </span>
@@ -1035,7 +1035,7 @@ export function PapercraftViewport({
               <>
                 <span>
                   Part{" "}
-                  <strong className="font-mono font-semibold text-[#E25D3B]">
+                  <strong className="font-mono font-semibold text-[#252525]">
                     {activePart.letterLabel}
                   </strong>{" "}
                   <span className="font-medium text-neutral-800">
@@ -1047,7 +1047,7 @@ export function PapercraftViewport({
                   onClick={() => setSoloPartId(soloPartMode ? null : selectedPartId)}
                   className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-medium transition-all duration-150 cursor-pointer ${
                     soloPartMode
-                      ? "bg-[#E25D3B] text-white"
+                      ? "bg-[#252525] text-[#d0f701]"
                       : "bg-neutral-100 text-neutral-600 hover:bg-neutral-200 hover:text-neutral-900"
                   }`}
                 >
@@ -1095,7 +1095,7 @@ export function PapercraftViewport({
                   : "text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900"
               }`}
             >
-              <RotateCw className={`h-3 w-3 ${autoRotate ? "animate-spin text-[#E25D3B]" : ""}`} />
+              <RotateCw className={`h-3 w-3 ${autoRotate ? "animate-spin text-[#252525]" : ""}`} />
               <span className="hidden sm:inline">Rotate</span>
             </button>
           </div>
@@ -1260,7 +1260,7 @@ export function PapercraftViewport({
               onFoldProgressChange(Number(e.target.value));
             }}
             style={{
-              background: `linear-gradient(to right, #E25D3B 0%, #E25D3B ${foldProgress}%, #E5E5E5 ${foldProgress}%, #E5E5E5 100%)`,
+              background: `linear-gradient(to right, #252525 0%, #252525 ${foldProgress}%, #DCDCDC ${foldProgress}%, #E5E5E5 100%)`,
             }}
             aria-label="Fold progress percentage"
             className="kami-slider h-1.5 w-full rounded-full focus-visible:ring-2 focus-visible:ring-neutral-400 outline-none"

@@ -7,6 +7,7 @@ import { api, ApiError } from "@/lib/api-client";
 import { useSession } from "@/components/session/SessionProvider";
 import { useTheme, type ThemeMode } from "@/components/theme/ThemeProvider";
 import { Alert, Button, Card, Field, Input, Modal, PageLoader } from "@/components/ui";
+import { isDemoAccountEmail } from "@/shared/constants/demo-account";
 
 interface ProfileView {
   id: string;
@@ -60,9 +61,13 @@ export default function AccountSettingsPage() {
     }
   };
 
+  const isDemo = isDemoAccountEmail(profile?.email);
+
   const handleTheme = (next: ThemeMode) => {
     setMode(next);
-    void handleSave({ themePreference: next === "dark" ? "DARK" : next === "light" ? "LIGHT" : "SYSTEM" });
+    if (!isDemo) {
+      void handleSave({ themePreference: next === "dark" ? "DARK" : next === "light" ? "LIGHT" : "SYSTEM" });
+    }
   };
 
   const handleDeleteAccount = async () => {
@@ -92,6 +97,16 @@ export default function AccountSettingsPage() {
       <h1 className="text-2xl font-extrabold tracking-tight">Account settings</h1>
       <p className="mt-1 text-sm text-[var(--kami-muted)]">{profile.email}</p>
 
+      {isDemo && (
+        <div className="mt-4">
+          <Alert tone="warning">
+            You are signed into the shared public demo account. Profile details, password, role,
+            and account deletion are locked. You can still switch Light, Dark, or System themes
+            locally.
+          </Alert>
+        </div>
+      )}
+
       {/* Profile */}
       <Card className="mt-6">
         <h2 className="text-sm font-extrabold">Profile</h2>
@@ -101,6 +116,7 @@ export default function AccountSettingsPage() {
               id="settings-name"
               value={name}
               maxLength={80}
+              disabled={isDemo}
               onChange={(event) => setName(event.target.value)}
               placeholder="Your name"
             />
@@ -108,7 +124,7 @@ export default function AccountSettingsPage() {
           <div className="flex items-center gap-3">
             <Button
               loading={saveState === "saving"}
-              disabled={saveState === "saving"}
+              disabled={isDemo || saveState === "saving"}
               onClick={() => handleSave({ name: name.trim() || null })}
             >
               Save profile
@@ -165,7 +181,8 @@ export default function AccountSettingsPage() {
               <span>{label}</span>
               <input
                 type="checkbox"
-                className="h-4 w-4 accent-[var(--kami-accent-text)]"
+                disabled={isDemo}
+                className="h-4 w-4 accent-[#252525] dark:accent-[#d0f701]"
                 checked={Boolean(profile[key])}
                 onChange={(event) => handleSave({ [key]: event.target.checked })}
               />
@@ -175,17 +192,19 @@ export default function AccountSettingsPage() {
       </Card>
 
       {/* Danger zone */}
-      <Card className="mt-4 border-[var(--kami-danger)]">
-        <h2 className="text-sm font-extrabold text-[var(--kami-danger)]">Danger zone</h2>
-        <p className="mt-1 text-xs text-[var(--kami-muted)]">
-          Deleting your account permanently removes your profile, sessions, projects, uploads and
-          generated artifacts. This action is immediate and cannot be undone.
-        </p>
-        <Button variant="danger" className="mt-3" onClick={() => setDeleteOpen(true)}>
-          <Trash2 size={15} aria-hidden="true" />
-          Delete account
-        </Button>
-      </Card>
+      {!isDemo && (
+        <Card className="mt-4 border-[var(--kami-danger)]">
+          <h2 className="text-sm font-extrabold text-[var(--kami-danger)]">Danger zone</h2>
+          <p className="mt-1 text-xs text-[var(--kami-muted)]">
+            Deleting your account permanently removes your profile, sessions, projects, uploads and
+            generated artifacts. This action is immediate and cannot be undone.
+          </p>
+          <Button variant="danger" className="mt-3" onClick={() => setDeleteOpen(true)}>
+            <Trash2 size={15} aria-hidden="true" />
+            Delete account
+          </Button>
+        </Card>
+      )}
 
       <Modal open={deleteOpen} onClose={() => setDeleteOpen(false)} title="Delete account permanently?">
         <p className="text-sm text-[var(--kami-muted)]">

@@ -6,6 +6,7 @@ import { getDbClient } from "@/server/db/client";
 import { withApiHandler } from "@/server/http/api-handler";
 import { apiSuccess } from "@/server/http/api-response";
 import { NotFoundError, ValidationError } from "@/server/http/errors";
+import { isDemoAccountEmail } from "@/shared/constants/demo-account";
 import { paginationQuerySchema } from "@/shared/schemas/common.schema";
 
 /** GET /api/admin/users — paginated user directory with usage counts. */
@@ -92,6 +93,9 @@ export const PATCH = withApiHandler(async (request: NextRequest, ctx) => {
     select: { id: true, email: true, role: true, status: true },
   });
   if (!target) throw new NotFoundError("User not found.");
+  if (isDemoAccountEmail(target.email) && body.role && body.role !== "USER") {
+    throw new ValidationError("The public demo account must remain a standard USER role.");
+  }
   if (target.id === admin.id && body.role && body.role !== "ADMIN") {
     throw new ValidationError("Administrators cannot demote their own account.");
   }

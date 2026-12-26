@@ -3,19 +3,22 @@
 import React, { Suspense, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Menu, X, Bell, LogOut, User, LayoutDashboard, Sparkles, History, Shield } from "lucide-react";
+import { Menu, X, Bell, LogOut, User, LayoutDashboard, Sparkles, History, Shield, Box } from "lucide-react";
 import { useSession } from "@/components/session/SessionProvider";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { isDemoAccountEmail } from "@/shared/constants/demo-account";
 
-function KamiLogo({ size = 26 }: { size?: number }) {
+function KamiLogo({ size = 28 }: { size?: number }) {
   return (
-    <span className="inline-flex items-center gap-2">
-      <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
-        <path d="M6 12 16 5l10 7v10L16 27 6 22z" fill="var(--kami-vermilion)" opacity="0.92" />
-        <path d="M16 5v9m0 0 10-2m-10 2L6 12m10 2v10" stroke="#fff" strokeWidth="1.4" fill="none" opacity="0.85" />
-      </svg>
+    <span className="inline-flex items-center gap-2.5">
+      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#252525] ring-1 ring-[#252525]/15 dark:bg-[#d0f701]">
+        <svg width={size - 8} height={size - 8} viewBox="0 0 32 32" aria-hidden="true">
+          <path d="M6 12 16 4l10 8v10l-10 6-10-6z" className="fill-[#d0f701] dark:fill-[#252525]" />
+          <path d="M16 4v10m0 0 10-2m-10 2L6 12m10 2v14" className="stroke-[#252525] dark:stroke-[#d0f701]" strokeWidth="1.8" fill="none" />
+        </svg>
+      </span>
       <span className="text-sm font-extrabold tracking-tight text-[var(--kami-ink)]">
-        Kami Studio
+        Kami <span className="font-semibold text-[var(--kami-muted)]">Studio</span>
       </span>
     </span>
   );
@@ -23,9 +26,9 @@ function KamiLogo({ size = 26 }: { size?: number }) {
 
 const NAV_LINKS = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, forAuth: true },
-  { href: "/dashboard/new", label: "New Generation", icon: Sparkles, forAuth: true },
-  { href: "/dashboard/history", label: "History", icon: History, forAuth: true },
-  { href: "/studio", label: "Studio Demo", icon: null, forAuth: false },
+  { href: "/dashboard/new", label: "New Model", icon: Sparkles, forAuth: true },
+  { href: "/dashboard/history", label: "My Projects", icon: History, forAuth: true },
+  { href: "/studio", label: "3D Studio", icon: Box, forAuth: false },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -61,16 +64,16 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const navContent = (onNavigate: () => void) => (
     <nav aria-label="Main navigation" className="flex flex-col gap-1 md:flex-row md:items-center">
       {links.map(({ href, label, icon: Icon }) => {
-        const active = pathname === href || (href !== "/" && pathname.startsWith(href));
+        const active = href === "/dashboard" ? pathname === "/dashboard" : pathname === href || pathname.startsWith(`${href}/`);
         return (
           <Link
             key={href}
             href={href}
             onClick={onNavigate}
             aria-current={active ? "page" : undefined}
-            className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-colors kami-focus ${
+            className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors kami-focus ${
               active
-                ? "bg-[var(--kami-surface-2)] text-[var(--kami-accent-text)]"
+                ? "bg-[#252525] text-[#d0f701] dark:bg-[#d0f701] dark:text-[#252525]"
                 : "text-[var(--kami-muted)] hover:text-[var(--kami-ink)] hover:bg-[var(--kami-surface-2)]"
             }`}
           >
@@ -83,10 +86,10 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         <Link
           href="/admin"
           onClick={onNavigate}
-          className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold kami-focus ${
+          className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-semibold kami-focus ${
             pathname.startsWith("/admin")
-              ? "bg-[var(--kami-surface-2)] text-[var(--kami-accent-text)]"
-              : "text-[var(--kami-muted)] hover:text-[var(--kami-ink)]"
+              ? "bg-[#252525] text-[#d0f701] dark:bg-[#d0f701] dark:text-[#252525]"
+              : "text-[var(--kami-muted)] hover:text-[var(--kami-ink)] hover:bg-[var(--kami-surface-2)]"
           }`}
         >
           <Shield size={15} aria-hidden="true" />
@@ -123,17 +126,22 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
             )}
             {status === "user" && user ? (
               <div className="hidden items-center gap-2 lg:flex">
+                {isDemoAccountEmail(user.email) && (
+                  <span className="rounded-full bg-[#d0f701] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-[#252525]">
+                    Public Demo
+                  </span>
+                )}
                 <Link
                   href="/dashboard/settings"
                   className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-semibold text-[var(--kami-ink)] hover:bg-[var(--kami-surface-2)] kami-focus"
                 >
                   <span
                     aria-hidden="true"
-                    className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--kami-accent-surface)] text-xs font-bold text-white"
+                    className="flex h-7 w-7 items-center justify-center rounded-full bg-[#252525] text-xs font-bold text-[#d0f701] dark:bg-[#d0f701] dark:text-[#252525]"
                   >
                     {(user.name ?? user.email).slice(0, 1).toUpperCase()}
                   </span>
-                  <span className="max-w-[120px] truncate">{user.name ?? user.email}</span>
+                  <span className="max-w-[130px] truncate">{user.name ?? user.email}</span>
                 </Link>
                 <button
                   onClick={handleSignOut}
@@ -154,7 +162,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                 </Link>
                 <Link
                   href="/register"
-                  className="rounded-lg bg-[var(--kami-accent-surface)] px-3 py-2 text-sm font-semibold text-white hover:opacity-90 kami-focus"
+                  className="rounded-lg bg-[#d0f701] px-3.5 py-2 text-sm font-bold text-[#252525] hover:brightness-95 kami-focus"
                 >
                   Get started
                 </Link>
@@ -206,7 +214,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                   <Link
                     href="/register"
                     onClick={() => setMobileOpen(false)}
-                    className="rounded-lg bg-[var(--kami-accent-surface)] px-3 py-2 text-sm font-semibold text-white kami-focus"
+                    className="rounded-lg bg-[#d0f701] px-3 py-2 text-center text-sm font-bold text-[#252525] kami-focus"
                   >
                     Get started
                   </Link>

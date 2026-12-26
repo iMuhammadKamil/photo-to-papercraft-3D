@@ -226,7 +226,7 @@ function AdminInner() {
             onClick={() => setTab(value)}
             className={`rounded-full px-4 py-1.5 text-xs font-bold transition-colors kami-focus ${
               tab === value
-                ? "bg-[var(--kami-accent-surface)] text-white"
+                ? "bg-[#252525] text-[#d0f701] dark:bg-[#d0f701] dark:text-[#252525]"
                 : "border border-[var(--kami-border)] bg-[var(--kami-surface)] text-[var(--kami-muted)] hover:text-[var(--kami-ink)]"
             }`}
           >
@@ -356,7 +356,7 @@ function AdminInner() {
                 onClick={() => setJobStatus(value)}
                 className={`rounded-full px-3 py-1.5 text-xs font-bold kami-focus ${
                   jobStatus === value
-                    ? "bg-[var(--kami-accent-surface)] text-white"
+                    ? "bg-[#252525] text-[#d0f701] dark:bg-[#d0f701] dark:text-[#252525]"
                     : "border border-[var(--kami-border)] text-[var(--kami-muted)]"
                 }`}
               >

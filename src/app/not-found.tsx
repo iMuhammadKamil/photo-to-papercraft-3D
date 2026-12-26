@@ -15,7 +15,7 @@ export default function NotFound() {
       <div className="flex gap-3">
         <Link
           href="/"
-          className="rounded-lg bg-[var(--kami-accent-surface)] px-4 py-2 text-sm font-semibold text-white kami-focus"
+          className="rounded-lg bg-[#d0f701] px-4 py-2 text-sm font-bold text-[#252525] hover:brightness-95 kami-focus"
         >
           Back to home
         </Link>

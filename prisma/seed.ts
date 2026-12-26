@@ -1,5 +1,11 @@
 import { loadEnvConfig } from "@next/env";
-import { AiEngineType, PrismaClient } from "@prisma/client";
+import { AiEngineType, PrismaClient, UserRole, UserStatus } from "@prisma/client";
+import bcrypt from "bcryptjs";
+import {
+  DEMO_ACCOUNT_EMAIL,
+  DEMO_ACCOUNT_NAME,
+  DEMO_ACCOUNT_PASSWORD,
+} from "../src/shared/constants/demo-account";
 
 loadEnvConfig(process.cwd());
 
@@ -96,6 +102,28 @@ export async function seedDatabase(prisma: PrismaClient): Promise<{
         isPrimary: provider.isPrimary,
         isBackup: provider.isBackup,
         isEnabled: true,
+      },
+    });
+  }
+
+  if (prisma.user && typeof prisma.user.upsert === "function") {
+    const passwordHash = await bcrypt.hash(DEMO_ACCOUNT_PASSWORD, 12);
+    await prisma.user.upsert({
+      where: { email: DEMO_ACCOUNT_EMAIL },
+      update: {
+        name: DEMO_ACCOUNT_NAME,
+        passwordHash,
+        role: UserRole.USER,
+        status: UserStatus.ACTIVE,
+        emailVerified: true,
+      },
+      create: {
+        email: DEMO_ACCOUNT_EMAIL,
+        name: DEMO_ACCOUNT_NAME,
+        passwordHash,
+        role: UserRole.USER,
+        status: UserStatus.ACTIVE,
+        emailVerified: true,
       },
     });
   }

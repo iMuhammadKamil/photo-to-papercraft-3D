@@ -9,9 +9,10 @@ import { getServerEnv } from "@/server/config/env";
 import { getDbClient } from "@/server/db/client";
 import { withApiHandler } from "@/server/http/api-handler";
 import { apiErrorFromUnknown, apiSuccess } from "@/server/http/api-response";
-import { ServiceUnavailableError } from "@/server/http/errors";
+import { ForbiddenError, ServiceUnavailableError } from "@/server/http/errors";
 import { getClientIp } from "@/server/http/request-utils";
 import { enforceRequestRateLimit } from "@/server/security/rate-limit";
+import { isDemoAccountEmail } from "@/shared/constants/demo-account";
 
 const deleteAccountSchema = z.object({
   confirmation: z.string().min(1),
@@ -28,6 +29,9 @@ export const DELETE = withApiHandler(async (request: NextRequest, ctx) => {
 
   const db = getDbClient();
   const sessionUser = await requireUser(request, db);
+  if (isDemoAccountEmail(sessionUser.email)) {
+    throw new ForbiddenError("The shared public demo account cannot be deleted.");
+  }
   const body = deleteAccountSchema.parse(await request.json());
   const sessionToken = request.cookies.get(
     AUTH_CONSTANTS.USER_SESSION_COOKIE

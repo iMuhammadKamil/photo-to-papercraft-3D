@@ -20,7 +20,7 @@ const PapercraftViewport = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="flex flex-1 items-center justify-center bg-[#FAF8F5] text-sm font-mono text-neutral-500">
+      <div className="flex flex-1 items-center justify-center bg-[var(--kami-paper)] text-sm font-mono text-[var(--kami-muted)]">
         Initializing 3D Papercraft Viewport...
       </div>
     ),

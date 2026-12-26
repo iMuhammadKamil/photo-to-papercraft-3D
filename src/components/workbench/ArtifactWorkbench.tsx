@@ -230,7 +230,7 @@ function ModelScene({
                 [from.x * scale, from.y * scale, from.z * scale],
                 [to.x * scale, to.y * scale, to.z * scale],
               ]}
-              color={isSelectedLine ? "#e25d3b" : "#2b5b84"}
+              color={isSelectedLine ? "#d0f701" : "#929292"}
               lineWidth={isSelectedLine ? 2.5 : 1.1}
               transparent
               opacity={0.75}
@@ -260,7 +260,7 @@ function ModelScene({
                 aria-label={`Select part ${part.partCode}: ${part.name}`}
                 className={`rounded-full border px-2 py-0.5 text-[10px] font-extrabold shadow-sm ${
                   selectedPart === part.partCode
-                    ? "border-[var(--kami-vermilion)] bg-[var(--kami-accent-surface)] text-white"
+                    ? "border-[#252525] bg-[#252525] text-[#d0f701] dark:border-[#d0f701] dark:bg-[#d0f701] dark:text-[#252525]"
                     : connectedCodes.has(part.partCode)
                       ? "border-[var(--kami-indigo)] bg-white text-[var(--kami-indigo-text)]"
                       : "border-neutral-300 bg-white/90 text-neutral-700"

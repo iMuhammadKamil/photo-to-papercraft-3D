@@ -3,9 +3,14 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Check, ChevronDown, Copy, KeyRound, Sparkles } from "lucide-react";
 import { api, ApiError } from "@/lib/api-client";
 import { useSession } from "@/components/session/SessionProvider";
 import { Alert, Button, Field, Input } from "@/components/ui";
+import {
+  DEMO_ACCOUNT_EMAIL,
+  DEMO_ACCOUNT_PASSWORD,
+} from "@/shared/constants/demo-account";
 
 function GoogleIcon() {
   return (
@@ -18,11 +23,7 @@ function GoogleIcon() {
   );
 }
 
-export function AuthCard({
-  mode,
-}: {
-  mode: "login" | "register";
-}) {
+export function AuthCard({ mode }: { mode: "login" | "register" }) {
   const router = useRouter();
   const { refresh } = useSession();
   const isLogin = mode === "login";
@@ -34,6 +35,9 @@ export function AuthCard({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [guestLoading, setGuestLoading] = useState(false);
+  const [demoLoading, setDemoLoading] = useState(false);
+  const [demoOpen, setDemoOpen] = useState(false);
+  const [copiedField, setCopiedField] = useState<"email" | "password" | null>(null);
 
   const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
@@ -83,28 +87,66 @@ export function AuthCard({
     }
   };
 
+  const handleDemoUserLogin = async () => {
+    setDemoLoading(true);
+    setError(null);
+    try {
+      await api.post("/api/auth/login", {
+        email: DEMO_ACCOUNT_EMAIL,
+        password: DEMO_ACCOUNT_PASSWORD,
+      });
+      await refresh();
+      router.push("/dashboard");
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : "Could not sign in as the public demo user."
+      );
+    } finally {
+      setDemoLoading(false);
+    }
+  };
+
+  const copyValue = async (field: "email" | "password", value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedField(field);
+      window.setTimeout(() => setCopiedField(null), 1800);
+    } catch {
+      // Clipboard API unavailable in non-secure contexts
+    }
+  };
+
   return (
-    <div className="flex min-h-dvh items-center justify-center px-4 py-10">
+    <div className="flex min-h-dvh items-center justify-center bg-[var(--kami-paper)] px-4 py-10">
       <div className="w-full max-w-md">
         <Link
           href="/"
-          className="mb-6 flex items-center justify-center gap-2 text-sm font-bold text-[var(--kami-ink)] kami-focus"
+          className="mb-6 flex items-center justify-center gap-2.5 text-sm font-extrabold tracking-tight text-[var(--kami-ink)] kami-focus"
         >
-          <span aria-hidden="true" className="text-xl">kami.</span>
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#252525] dark:bg-[#d0f701]">
+            <svg width="18" height="18" viewBox="0 0 32 32" aria-hidden="true">
+              <path d="M6 12 16 4l10 8v10l-10 6-10-6z" className="fill-[#d0f701] dark:fill-[#252525]" />
+              <path d="M16 4v10m0 0 10-2m-10 2L6 12m10 2v14" className="stroke-[#252525] dark:stroke-[#d0f701]" strokeWidth="1.8" fill="none" />
+            </svg>
+          </span>
+          <span>Kami Studio</span>
         </Link>
-        <div className="kami-card p-6 sm:p-8">
+
+        <div className="kami-card p-6 sm:p-8 shadow-sm">
           <h1 className="text-xl font-extrabold tracking-tight">
-            {isLogin ? "Welcome back" : "Create your free account"}
+            {isLogin ? "Sign in to Kami Studio" : "Create your free account"}
           </h1>
           <p className="mt-1 text-sm text-[var(--kami-muted)]">
             {isLogin
-              ? "Sign in to your projects, quotas and exports."
-              : "5 generations per month, 5 saved projects, full exports."}
+              ? "Access your 3D papercraft projects, quotas and printable exports."
+              : "5 generations/month, 5 saved projects, GLB/OBJ/STL & A4 PDF exports."}
           </p>
 
           <a
             href="/api/auth/google"
-            className="mt-6 flex w-full items-center justify-center gap-2 rounded-lg border border-[var(--kami-border)] bg-[var(--kami-surface-2)] px-4 py-2.5 text-sm font-semibold hover:bg-[var(--kami-surface-3)] kami-focus"
+            className="mt-6 flex w-full items-center justify-center gap-2 rounded-lg border border-[var(--kami-border)] bg-[var(--kami-surface-2)] px-4 py-2.5 text-sm font-semibold text-[var(--kami-ink)] transition-colors hover:bg-[var(--kami-surface-3)] kami-focus"
           >
             <GoogleIcon />
             Continue with Google
@@ -165,18 +207,102 @@ export function AuthCard({
             {error && <Alert tone="danger">{error}</Alert>}
 
             <Button type="submit" loading={submitting} className="w-full" size="lg">
-              {isLogin ? "Sign in" : "Create account"}
+              {isLogin ? "Sign in" : "Create free account"}
             </Button>
           </form>
 
-          <div className="mt-4 text-center">
+          <div className="mt-4 border-t border-[var(--kami-border)] pt-4 text-center">
             <button
+              type="button"
               onClick={handleGuestDemo}
               disabled={guestLoading}
-              className="text-sm font-semibold text-[var(--kami-indigo-text)] hover:underline kami-focus"
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--kami-ink)] underline decoration-[#d0f701] decoration-2 underline-offset-4 hover:opacity-80 kami-focus"
             >
-              Continue as guest (1 free demo generation)
+              <Sparkles size={14} aria-hidden="true" />
+              {guestLoading ? "Starting guest session…" : "Continue as guest (1 free demo generation)"}
             </button>
+          </div>
+
+          {/* Expandable Public Demo Login Credentials */}
+          <div className="mt-4 rounded-xl border border-[var(--kami-border)] bg-[var(--kami-surface-2)]">
+            <button
+              type="button"
+              onClick={() => setDemoOpen((open) => !open)}
+              aria-expanded={demoOpen}
+              className="flex w-full items-center justify-between px-3.5 py-2.5 text-left text-xs font-bold text-[var(--kami-ink)] kami-focus rounded-xl"
+            >
+              <span className="inline-flex items-center gap-2">
+                <KeyRound size={14} aria-hidden="true" />
+                Demo Login Credentials
+                <span className="rounded-full bg-[#252525] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#d0f701]">
+                  Shared
+                </span>
+              </span>
+              <ChevronDown
+                size={15}
+                aria-hidden="true"
+                className={`text-[var(--kami-muted)] transition-transform ${demoOpen ? "rotate-180" : ""}`}
+              />
+            </button>
+
+            {demoOpen && (
+              <div className="space-y-3 border-t border-[var(--kami-border)] px-3.5 py-3 text-xs">
+                <p className="text-[var(--kami-muted)] leading-relaxed">
+                  Public shared demo account restricted to demo data only. Email, password, role,
+                  and deletion are locked.
+                </p>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--kami-border)] bg-[var(--kami-surface)] px-2.5 py-1.5">
+                    <div className="min-w-0">
+                      <span className="block text-[10px] font-semibold uppercase tracking-wide text-[var(--kami-muted)]">
+                        Email
+                      </span>
+                      <code className="block truncate font-mono text-xs text-[var(--kami-ink)]">
+                        {DEMO_ACCOUNT_EMAIL}
+                      </code>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => copyValue("email", DEMO_ACCOUNT_EMAIL)}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[var(--kami-border)] bg-[var(--kami-surface-2)] px-2 py-1 text-[11px] font-semibold text-[var(--kami-ink)] hover:bg-[var(--kami-surface-3)] kami-focus"
+                    >
+                      {copiedField === "email" ? <Check size={12} /> : <Copy size={12} />}
+                      {copiedField === "email" ? "Copied" : "Copy Email"}
+                    </button>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--kami-border)] bg-[var(--kami-surface)] px-2.5 py-1.5">
+                    <div className="min-w-0">
+                      <span className="block text-[10px] font-semibold uppercase tracking-wide text-[var(--kami-muted)]">
+                        Password
+                      </span>
+                      <code className="block truncate font-mono text-xs text-[var(--kami-ink)]">
+                        {DEMO_ACCOUNT_PASSWORD}
+                      </code>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => copyValue("password", DEMO_ACCOUNT_PASSWORD)}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[var(--kami-border)] bg-[var(--kami-surface-2)] px-2 py-1 text-[11px] font-semibold text-[var(--kami-ink)] hover:bg-[var(--kami-surface-3)] kami-focus"
+                    >
+                      {copiedField === "password" ? <Check size={12} /> : <Copy size={12} />}
+                      {copiedField === "password" ? "Copied" : "Copy Password"}
+                    </button>
+                  </div>
+                </div>
+
+                <Button
+                  type="button"
+                  size="sm"
+                  loading={demoLoading}
+                  onClick={handleDemoUserLogin}
+                  className="w-full"
+                >
+                  Login as Demo User
+                </Button>
+              </div>
+            )}
           </div>
         </div>
 
@@ -184,14 +310,14 @@ export function AuthCard({
           {isLogin ? (
             <>
               New to Kami?{" "}
-              <Link href="/register" className="font-semibold text-[var(--kami-accent-text)] hover:underline kami-focus">
+              <Link href="/register" className="font-bold text-[var(--kami-ink)] underline decoration-[#d0f701] decoration-2 underline-offset-4 kami-focus">
                 Create an account
               </Link>
             </>
           ) : (
             <>
               Already have an account?{" "}
-              <Link href="/login" className="font-semibold text-[var(--kami-accent-text)] hover:underline kami-focus">
+              <Link href="/login" className="font-bold text-[var(--kami-ink)] underline decoration-[#d0f701] decoration-2 underline-offset-4 kami-focus">
                 Sign in
               </Link>
             </>

@@ -6,6 +6,8 @@ import { requireUser } from "@/server/auth/guards";
 import { getDbClient } from "@/server/db/client";
 import { withApiHandler } from "@/server/http/api-handler";
 import { apiSuccess } from "@/server/http/api-response";
+import { ForbiddenError } from "@/server/http/errors";
+import { isDemoAccountEmail } from "@/shared/constants/demo-account";
 import { THEME_PREFERENCES } from "@/shared/types/domain";
 
 /** GET /api/account/profile — the signed-in user's profile and preferences. */
@@ -52,6 +54,11 @@ const updateProfileSchema = z
 export const PATCH = withApiHandler(async (request: NextRequest, ctx) => {
   const db = getDbClient();
   const sessionUser = await requireUser(request, db);
+  if (isDemoAccountEmail(sessionUser.email)) {
+    throw new ForbiddenError(
+      "The shared public demo account cannot be modified. Create a free personal account to customize profile settings."
+    );
+  }
   const body = updateProfileSchema.parse(await request.json());
 
   const profile = await updateAccountProfile(sessionUser.id, body, db);

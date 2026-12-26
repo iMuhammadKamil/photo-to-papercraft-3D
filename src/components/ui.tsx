@@ -9,7 +9,7 @@ type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 
 const BUTTON_STYLES: Record<ButtonVariant, string> = {
   primary:
-    "bg-[var(--kami-accent-surface)] text-white hover:opacity-90 shadow-sm",
+    "bg-[var(--kami-accent-surface)] text-[var(--kami-accent-ink)] border border-[#252525]/15 hover:brightness-95 active:scale-[0.99] shadow-xs",
   secondary:
     "bg-[var(--kami-surface-2)] text-[var(--kami-ink)] border border-[var(--kami-border)] hover:bg-[var(--kami-surface-3)]",
   ghost:
@@ -129,8 +129,8 @@ const BADGE_TONES: Record<BadgeTone, string> = {
   success: "bg-[color-mix(in_srgb,var(--kami-success)_18%,transparent)] text-[var(--kami-success)]",
   warning: "bg-[color-mix(in_srgb,var(--kami-warning)_18%,transparent)] text-[var(--kami-warning)]",
   danger: "bg-[color-mix(in_srgb,var(--kami-danger)_18%,transparent)] text-[var(--kami-danger)]",
-  info: "bg-[color-mix(in_srgb,var(--kami-indigo)_18%,transparent)] text-[var(--kami-indigo-text)]",
-  progress: "bg-[color-mix(in_srgb,var(--kami-vermilion)_15%,transparent)] text-[var(--kami-accent-text)]",
+  info: "bg-[#252525] text-[#f5f5f5] dark:bg-[#d0f701]/15 dark:text-[#d0f701]",
+  progress: "bg-[#d0f701] text-[#252525]",
 };
 
 export function Badge({
@@ -179,7 +179,7 @@ export function ProgressBar({
         aria-label={label ?? "progress"}
       >
         <div
-          className="h-full rounded-full bg-[var(--kami-accent-surface)] transition-all"
+          className="h-full rounded-full bg-[#252525] dark:bg-[#d0f701] transition-all"
           style={{ width: `${pct}%` }}
         />
       </div>
