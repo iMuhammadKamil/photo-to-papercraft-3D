@@ -60,6 +60,9 @@ interface PapercraftViewportProps {
   onFoldProgressChange: (val: number) => void;
   selectedPartId: string | null;
   onSelectPart: (partId: string | null) => void;
+  hiddenPartIds?: Set<string>;
+  onToggleHidePart?: (partId: string) => void;
+  onRestoreParts?: () => void;
 }
 
 function clamp01(v: number) {
@@ -320,29 +323,28 @@ function PaperAppliqueMesh({
   const isGlossFeature = layer >= 1 && (applique.id.includes("eye") || applique.id.includes("nose") || applique.id.includes("pupil") || applique.id.includes("slit"));
 
   return (
-    <>
-      {[-yOffset, yOffset].map((yPos, idx) => (
-        <mesh
-          key={`${applique.id}-${idx}`}
-          geometry={geom}
-          position={[0, yPos, 0]}
-          castShadow={false}
-          receiveShadow
-        >
-          <meshStandardMaterial
-            color={applique.color}
-            roughness={isGlossFeature ? 0.42 : 0.84}
-            metalness={isGlossFeature ? 0.06 : 0.02}
-            normalMap={normalMap}
-            normalScale={normalScaleVec}
-            side={THREE.DoubleSide}
-            wireframe={wireframe}
-            transparent={isDimmed}
-            opacity={isDimmed ? 0.25 : 1}
-          />
-        </mesh>
-      ))}
-    </>
+    <mesh
+      key={`${applique.id}-top`}
+      geometry={geom}
+      position={[0, yOffset, 0]}
+      castShadow={false}
+      receiveShadow
+    >
+      <meshStandardMaterial
+        color={applique.color}
+        roughness={isGlossFeature ? 0.42 : 0.84}
+        metalness={isGlossFeature ? 0.06 : 0.02}
+        normalMap={normalMap}
+        normalScale={normalScaleVec}
+        side={THREE.DoubleSide}
+        polygonOffset
+        polygonOffsetFactor={-2 - layer}
+        polygonOffsetUnits={-2}
+        wireframe={wireframe}
+        transparent={isDimmed}
+        opacity={isDimmed ? 0.25 : 1}
+      />
+    </mesh>
   );
 }
 
@@ -384,9 +386,9 @@ function FoldablePanelNode({
   }, [geometry]);
 
   const order = panel.foldOrder ?? 0;
-  const localT = easeInOutCubic(
-    clamp01((foldNormalized - order * 0.25) / 0.52)
-  );
+  const start = Math.min(0.42, order * 0.25);
+  const span = Math.max(0.25, 0.92 - start);
+  const localT = easeInOutCubic(clamp01((foldNormalized - start) / span));
   const currentAngle = panel.foldAngle * localT;
 
   const rotation: [number, number, number] = [
@@ -571,11 +573,10 @@ function PartAssembly({
     THREE.MathUtils.lerp(part.flatRotation[2], part.assembledRotation[2], dockT),
   ];
 
-  useFrame((_, delta) => {
-    if (isSelected && groupRef.current) {
-      groupRef.current.position.y +=
-        Math.sin(performance.now() * 0.004) * 0.0012 * (delta * 60);
-    }
+  useFrame(() => {
+    if (!groupRef.current) return;
+    groupRef.current.position.y =
+      pos[1] + (isSelected ? Math.sin(performance.now() * 0.004) * 0.012 : 0);
   });
 
   if (isHiddenSolo) return null;
@@ -695,8 +696,10 @@ function PapercraftScene({
   wireframe,
   showEdges,
   exploded,
+  showConnections,
   soloPartMode,
   selectedPartId,
+  hiddenPartIds,
   onSelectPart,
   controlsRef,
   cameraGoalRef,
@@ -706,8 +709,10 @@ function PapercraftScene({
   wireframe: boolean;
   showEdges: boolean;
   exploded: boolean;
+  showConnections: boolean;
   soloPartMode: boolean;
   selectedPartId: string | null;
+  hiddenPartIds: Set<string>;
   onSelectPart: (partId: string | null) => void;
   controlsRef: React.RefObject<React.ComponentRef<typeof OrbitControls> | null>;
   cameraGoalRef: React.MutableRefObject<THREE.Vector3 | null>;
@@ -749,7 +754,8 @@ function PapercraftScene({
     }
 
     const controls = controlsRef.current;
-    if (controls) {
+    // Only damp orbit target while folding or transitioning to a camera preset so user panning works freely.
+    if (controls && (Math.abs(targetFold - nextFold) > 0.002 || cameraGoalRef.current !== null)) {
       const dockT = easeInOutCubic(clamp01((nextFold - 0.3) / 0.7));
       const desiredTargetY = THREE.MathUtils.lerp(0.15, 0.78, dockT);
       const desiredTargetZ = THREE.MathUtils.lerp(-0.15, 0.16, dockT);
@@ -770,15 +776,52 @@ function PapercraftScene({
     }
   });
 
+  const connectionLines = useMemo(() => {
+    if (!showConnections || model.parts.length < 2) return [];
+    const root = model.parts[0];
+    const rPos: [number, number, number] = [
+      root.assembledPosition[0],
+      root.assembledPosition[1] + root.dimensions.height * 0.5,
+      root.assembledPosition[2],
+    ];
+    return model.parts.slice(1).filter((p) => !hiddenPartIds.has(p.id)).map((p) => ({
+      id: p.id,
+      selected: selectedPartId === p.id || selectedPartId === root.id,
+      from: rPos,
+      to: [
+        p.assembledPosition[0],
+        p.assembledPosition[1] + p.dimensions.height * 0.5,
+        p.assembledPosition[2],
+      ] as [number, number, number],
+    }));
+  }, [showConnections, model.parts, hiddenPartIds, selectedPartId]);
+
   return (
     <>
       <CircularStudioGrid />
       <VirtualPaperSheets foldNormalized={smoothFold} />
 
+      {showConnections && !hiddenPartIds.has(model.parts[0]?.id ?? "") && smoothFold > 0.5 && (
+        <group>
+          {connectionLines.map((line) => (
+            <Line
+              key={`conn-${line.id}`}
+              points={[line.from, line.to]}
+              color={line.selected ? "#D0F701" : "#929292"}
+              lineWidth={line.selected ? 2 : 1}
+              dashed
+              dashSize={0.05}
+              gapSize={0.03}
+            />
+          ))}
+        </group>
+      )}
+
       <group>
         {model.parts.map((part) => {
           const isSelected = selectedPartId === part.id;
           const soloActive = soloPartMode && selectedPartId !== null;
+          const isHidden = hiddenPartIds.has(part.id);
           return (
             <PartAssembly
               key={part.id}
@@ -792,7 +835,7 @@ function PapercraftScene({
               exploded={exploded}
               isSelected={isSelected}
               isDimmed={!soloActive && selectedPartId !== null && !isSelected}
-              isHiddenSolo={soloActive && !isSelected}
+              isHiddenSolo={isHidden || (soloActive && !isSelected)}
               isSoloActive={soloActive && isSelected}
               onSelect={() =>
                 onSelectPart(selectedPartId === part.id ? null : part.id)
@@ -811,12 +854,16 @@ export function PapercraftViewport({
   onFoldProgressChange,
   selectedPartId,
   onSelectPart,
+  hiddenPartIds = new Set<string>(),
+  onToggleHidePart,
+  onRestoreParts,
 }: PapercraftViewportProps) {
   const [isPlaying, setIsPlaying] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState<PlaybackSpeed>("medium");
   const [wireframe, setWireframe] = useState(false);
   const [showEdges, setShowEdges] = useState(true);
   const [exploded, setExploded] = useState(false);
+  const [showConnections, setShowConnections] = useState(false);
   // Solo mode is tied to the specific part it was enabled for, so it switches off
   // automatically whenever the selection changes or is cleared.
   const [soloPartId, setSoloPartId] = useState<string | null>(null);
@@ -994,8 +1041,10 @@ export function PapercraftViewport({
           wireframe={wireframe}
           showEdges={showEdges}
           exploded={exploded}
+          showConnections={showConnections}
           soloPartMode={soloPartMode}
           selectedPartId={selectedPartId}
+          hiddenPartIds={hiddenPartIds}
           onSelectPart={onSelectPart}
           controlsRef={controlsRef}
           cameraGoalRef={cameraGoalRef}
@@ -1053,9 +1102,32 @@ export function PapercraftViewport({
                 >
                   {soloPartMode ? "Solo On" : "Solo Part"}
                 </button>
+                {onToggleHidePart && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onToggleHidePart(activePart.id);
+                      onSelectPart(null);
+                    }}
+                    className="rounded-full bg-neutral-100 px-2 py-0.5 font-mono text-[10px] font-medium text-neutral-600 hover:bg-neutral-200 hover:text-neutral-900 cursor-pointer"
+                  >
+                    Hide
+                  </button>
+                )}
               </>
             ) : (
-              <span>Click any modular part · Inspect all 6 angles</span>
+              <span>
+                Click any part · Drag to rotate · Right-drag to pan · Scroll to zoom
+                {hiddenPartIds.size > 0 && onRestoreParts && (
+                  <button
+                    type="button"
+                    onClick={onRestoreParts}
+                    className="ml-2 rounded-full bg-[#252525] px-2 py-0.5 font-mono text-[10px] font-bold text-[#d0f701] cursor-pointer"
+                  >
+                    Restore {hiddenPartIds.size} hidden
+                  </button>
+                )}
+              </span>
             )}
           </div>
         </div>
@@ -1095,7 +1167,7 @@ export function PapercraftViewport({
                   : "text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900"
               }`}
             >
-              <RotateCw className={`h-3 w-3 ${autoRotate ? "animate-spin text-[#252525]" : ""}`} />
+              <RotateCw className={`h-3 w-3 ${autoRotate ? "animate-spin text-[#d0f701]" : ""}`} />
               <span className="hidden sm:inline">Rotate</span>
             </button>
           </div>
@@ -1144,13 +1216,35 @@ export function PapercraftViewport({
               <span className="hidden sm:inline">Explode</span>
             </button>
 
+            <button
+              type="button"
+              onClick={() => setShowConnections((v) => !v)}
+              title="Toggle part connection lines"
+              className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-all duration-150 ease-out active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-neutral-400 outline-none cursor-pointer ${
+                showConnections
+                  ? "bg-[#252525] text-[#d0f701]"
+                  : "text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900"
+              }`}
+            >
+              <span className="hidden sm:inline">Links</span>
+            </button>
+
             <div className="mx-1 h-3.5 w-px bg-neutral-200" />
 
             <button
               type="button"
-              onClick={() => handleSelectCameraSide("iso")}
-              title="Reset to 3/4 view"
-              aria-label="Reset camera to 3/4 view"
+              onClick={() => {
+                setExploded(false);
+                setWireframe(false);
+                setShowEdges(true);
+                setAutoRotate(false);
+                setSoloPartId(null);
+                onSelectPart(null);
+                onRestoreParts?.();
+                handleSelectCameraSide("iso");
+              }}
+              title="Reset view & restore all parts"
+              aria-label="Reset camera and restore all parts"
               className="flex h-7 w-7 items-center justify-center rounded-full text-neutral-500 transition-all duration-150 ease-out hover:bg-neutral-100 hover:text-neutral-900 active:scale-[0.95] focus-visible:ring-2 focus-visible:ring-neutral-400 outline-none cursor-pointer"
             >
               <RotateCcw className="h-3.5 w-3.5" />

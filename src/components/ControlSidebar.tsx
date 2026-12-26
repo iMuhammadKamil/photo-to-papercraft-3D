@@ -3,6 +3,7 @@
 import React, { useRef, useState } from "react";
 import Image from "next/image";
 import {
+  ArrowLeft,
   Box,
   Check,
   CheckCircle2,
@@ -10,6 +11,8 @@ import {
   Clock,
   Download,
   Eye,
+  EyeOff,
+  FolderOpen,
   Layers,
   Scissors,
   Sparkles,
@@ -35,6 +38,13 @@ interface ControlSidebarProps {
   isExportingPdf: boolean;
   lastExportedFile: string | null;
   onOpenSheetsPreview: () => void;
+  analysisError?: string | null;
+  onDismissError?: () => void;
+  hiddenPartIds?: Set<string>;
+  onToggleHidePart?: (partId: string) => void;
+  onRestoreParts?: () => void;
+  onExport3d?: (format: "glb" | "obj" | "stl") => void;
+  onNavigateBack?: (href: string) => void;
 }
 
 const DETAIL_OPTIONS: {
@@ -48,9 +58,9 @@ const DETAIL_OPTIONS: {
 ];
 
 const PRESET_CHIPS: { key: PresetKey; label: string; color: string }[] = [
-  { key: "corgi", label: "Corgi", color: "#DC7636" },
-  { key: "fox", label: "Fox", color: "#D64E28" },
-  { key: "cat", label: "Cat", color: "#262A32" },
+  { key: "corgi", label: "Corgi", color: "#929292" },
+  { key: "fox", label: "Fox", color: "#D0F701" },
+  { key: "cat", label: "Cat", color: "#252525" },
 ];
 
 export function ControlSidebar({
@@ -70,6 +80,13 @@ export function ControlSidebar({
   isExportingPdf,
   lastExportedFile,
   onOpenSheetsPreview,
+  analysisError,
+  onDismissError,
+  hiddenPartIds = new Set<string>(),
+  onToggleHidePart,
+  onRestoreParts,
+  onExport3d,
+  onNavigateBack,
 }: ControlSidebarProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -87,27 +104,49 @@ export function ControlSidebar({
 
   return (
     <aside className="no-print flex h-full w-full flex-col border-r border-neutral-200/70 bg-neutral-50/90 backdrop-blur-md md:w-[395px] lg:w-[416px] shrink-0">
-      {/* Studio Brand Header */}
-      <header className="flex items-center justify-between border-b border-neutral-200/70 bg-white/90 px-5 py-3.5 backdrop-blur-md">
-        <div className="flex items-center gap-3">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-neutral-900 bg-neutral-900 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.15)]">
-            <Scissors className="h-4 w-4 text-[#252525] dark:text-[#d0f701]" />
+      {/* Studio Brand Header + Back Navigation */}
+      <header className="border-b border-neutral-200/70 bg-white/95 px-5 py-3 backdrop-blur-md">
+        {onNavigateBack && (
+          <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-neutral-200/60 pb-2">
+            <button
+              type="button"
+              onClick={() => onNavigateBack("/dashboard")}
+              className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-bold text-[#252525] hover:bg-[#F5F5F5] cursor-pointer"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Back to Dashboard
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigateBack("/dashboard/history")}
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-[#929292] hover:bg-[#F5F5F5] hover:text-[#252525] cursor-pointer"
+            >
+              <FolderOpen className="h-3.5 w-3.5" />
+              My Projects
+            </button>
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-sm font-semibold tracking-tight text-neutral-900">
-                Kami Studio
-              </h1>
-              <span className="rounded-md border border-neutral-200/80 bg-neutral-100 px-1.5 py-0.5 font-mono text-[10px] font-medium text-neutral-600">
-                v1.0
-              </span>
+        )}
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#252525] bg-[#252525] text-[#d0f701] shadow-xs">
+              <Scissors className="h-4 w-4 text-[#d0f701]" />
             </div>
-            <p className="text-xs text-neutral-500">3D Papercraft Workbench</p>
+            <div>
+              <div className="flex items-center gap-2">
+                <h1 className="text-sm font-extrabold tracking-tight text-[#252525]">
+                  Kami Studio
+                </h1>
+                <span className="rounded-md bg-[#d0f701] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#252525]">
+                  3D
+                </span>
+              </div>
+              <p className="text-xs text-[#929292]">Interactive Papercraft Workbench</p>
+            </div>
           </div>
-        </div>
-        <div className="text-right font-mono text-[11px] leading-tight text-neutral-500">
-          <div className="font-medium text-neutral-800">{model.totalPolygons} polys</div>
-          <div>{model.totalSheets} sheets</div>
+          <div className="text-right font-mono text-[11px] leading-tight text-[#929292]">
+            <div className="font-semibold text-[#252525]">{model.totalPolygons} polys</div>
+            <div>{model.totalSheets} sheets</div>
+          </div>
         </div>
       </header>
 
@@ -161,46 +200,59 @@ export function ControlSidebar({
                 className="h-12 w-12 rounded-lg border border-neutral-200/80 object-cover shrink-0"
               />
             ) : (
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-neutral-200/80 bg-gradient-to-br from-[#F5F5F5] to-neutral-100 shadow-xs">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-[#252525]/15 bg-[#252525] shadow-xs">
                 <svg
                   viewBox="0 0 36 36"
-                  className="h-7 w-7 transition-transform duration-150 group-hover:scale-105"
+                  className="h-8 w-8 transition-transform duration-150 group-hover:scale-105"
                   aria-hidden="true"
                 >
-                  {/* Minimalist geometric origami animal emblem */}
+                  {/* Architectural low-poly geometric studio emblems (#252525, #D0F701, #F5F5F5, #929292) */}
                   {activePreset === "fox" ? (
                     <>
-                      <polygon points="5,13 10,3 16,11" fill="#1E1C1B" />
-                      <polygon points="31,13 26,3 20,11" fill="#1E1C1B" />
-                      <polygon points="4,15 18,9 32,15 18,32" fill="#D64E28" />
-                      <polygon points="5,16 14,22 18,32 10,25" fill="#FAF5EC" />
-                      <polygon points="31,16 22,22 18,32 26,25" fill="#FAF5EC" />
-                      <polygon points="16.2,29 19.8,29 18,32.2" fill="#171717" />
+                      <polygon points="5,14 10,3 16,12" fill="#929292" />
+                      <polygon points="31,14 26,3 20,12" fill="#929292" />
+                      <polygon points="8,11 10.5,5.5 13.5,11" fill="#D0F701" />
+                      <polygon points="28,11 25.5,5.5 22.5,11" fill="#D0F701" />
+                      <polygon points="4,15 18,9 32,15 18,32" fill="#F5F5F5" />
+                      <polygon points="4,15 18,9 18,22 10,24" fill="#E2E2E2" />
+                      <polygon points="18,9 32,15 26,24 18,22" fill="#F5F5F5" />
+                      <polygon points="10,24 18,22 18,32" fill="#929292" />
+                      <polygon points="26,24 18,22 18,32" fill="#DCDCDC" />
+                      <polygon points="11.5,17 15,18.2 13,19.4" fill="#252525" />
+                      <polygon points="24.5,17 21,18.2 23,19.4" fill="#252525" />
+                      <circle cx="13.2" cy="18.1" r="0.9" fill="#D0F701" />
+                      <circle cx="22.8" cy="18.1" r="0.9" fill="#D0F701" />
+                      <polygon points="16.2,29.5 19.8,29.5 18,32.5" fill="#252525" />
                     </>
                   ) : activePreset === "cat" ? (
                     <>
-                      <polygon points="6,14 9,4 16,11" fill="#262A32" />
-                      <polygon points="30,14 27,4 20,11" fill="#262A32" />
-                      <polygon points="9,7 10,12 14,11" fill="#F0A3B2" />
-                      <polygon points="27,7 26,12 22,11" fill="#F0A3B2" />
-                      <polygon points="7,13 18,10 29,13 27,25 18,30 9,25" fill="#2B303A" />
-                      <polygon points="12,23 18,20 24,23 18,30" fill="#FAF8F4" />
-                      <circle cx="13.5" cy="18.5" r="1.4" fill="#E3B341" />
-                      <circle cx="22.5" cy="18.5" r="1.4" fill="#E3B341" />
-                      <polygon points="16.5,24 19.5,24 18,26.2" fill="#E892A2" />
+                      <polygon points="6,14 9,4 16,11" fill="#F5F5F5" />
+                      <polygon points="30,14 27,4 20,11" fill="#F5F5F5" />
+                      <polygon points="8.5,11 10,6.2 13.5,10.5" fill="#929292" />
+                      <polygon points="27.5,11 26,6.2 22.5,10.5" fill="#929292" />
+                      <polygon points="6,14 18,10 30,14 27,26 18,31 9,26" fill="#3A3A3A" stroke="#929292" strokeWidth="0.6" />
+                      <polygon points="6,14 18,10 18,21 9,26" fill="#2F2F2F" />
+                      <polygon points="12,23 18,20 24,23 18,31" fill="#F5F5F5" />
+                      <ellipse cx="13.2" cy="18.2" rx="2" ry="1.4" fill="#D0F701" />
+                      <ellipse cx="22.8" cy="18.2" rx="2" ry="1.4" fill="#D0F701" />
+                      <rect x="12.9" y="17.1" width="0.7" height="2.2" fill="#252525" />
+                      <rect x="22.4" y="17.1" width="0.7" height="2.2" fill="#252525" />
+                      <polygon points="16.4,24.2 19.6,24.2 18,26.5" fill="#252525" />
                     </>
                   ) : (
                     <>
-                      <polygon points="7,14 11,4 16,12" fill="#DC7636" />
-                      <polygon points="29,14 25,4 20,12" fill="#DC7636" />
-                      <polygon points="10,7 11,12 14,11" fill="#F2BEB0" />
-                      <polygon points="26,7 25,12 22,11" fill="#F2BEB0" />
-                      <polygon points="8,14 18,10 28,14 25,27 18,30 11,27" fill="#E07D3E" />
-                      <polygon points="16.5,10 19.5,10 21,21 15,21" fill="#F5F5F5" />
-                      <polygon points="12,21 18,19 24,21 18,30" fill="#F5F5F5" />
-                      <circle cx="13.5" cy="18" r="1.3" fill="#1F1D1B" />
-                      <circle cx="22.5" cy="18" r="1.3" fill="#1F1D1B" />
-                      <polygon points="16,24 20,24 18,27" fill="#171717" />
+                      <polygon points="6,14 10,3.5 16,12" fill="#F5F5F5" />
+                      <polygon points="30,14 26,3.5 20,12" fill="#F5F5F5" />
+                      <polygon points="9,11.5 11,6 14,11" fill="#929292" />
+                      <polygon points="27,11.5 25,6 22,11" fill="#929292" />
+                      <polygon points="8,14 18,10 28,14 25,27 18,31 11,27" fill="#929292" />
+                      <polygon points="16.2,10 19.8,10 21,21 15,21" fill="#F5F5F5" />
+                      <polygon points="11.5,21 18,19 24.5,21 18,31" fill="#F5F5F5" />
+                      <circle cx="13.4" cy="18" r="1.5" fill="#252525" />
+                      <circle cx="22.6" cy="18" r="1.5" fill="#252525" />
+                      <circle cx="13.8" cy="17.6" r="0.6" fill="#D0F701" />
+                      <circle cx="23" cy="17.6" r="0.6" fill="#D0F701" />
+                      <polygon points="16,24.5 20,24.5 18,27.5" fill="#252525" />
                     </>
                   )}
                 </svg>
@@ -223,6 +275,24 @@ export function ControlSidebar({
               </p>
             </div>
           </div>
+
+          {analysisError && (
+            <div
+              role="alert"
+              className="mt-2.5 flex items-start justify-between gap-2 rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-700"
+            >
+              <span>{analysisError}</span>
+              {onDismissError && (
+                <button
+                  type="button"
+                  onClick={onDismissError}
+                  className="shrink-0 font-bold underline cursor-pointer"
+                >
+                  Dismiss
+                </button>
+              )}
+            </div>
+          )}
 
           {/* Segmented Preset Control Rail */}
           <div className="mt-2.5 flex items-center justify-between gap-2">
@@ -434,6 +504,33 @@ export function ControlSidebar({
                         <span>Sheet {part.sheetNumber}</span>
                         <span>{part.polygonCount} facets</span>
                         <span>{part.glueTabsCount} tabs</span>
+                        {onToggleHidePart && (
+                          <span
+                            role="button"
+                            tabIndex={0}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onToggleHidePart(part.id);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.stopPropagation();
+                                onToggleHidePart(part.id);
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 rounded bg-[#252525] px-1.5 py-0.5 text-[10px] font-bold text-[#d0f701] cursor-pointer"
+                          >
+                            {hiddenPartIds.has(part.id) ? (
+                              <>
+                                <Eye className="h-2.5 w-2.5" /> Show
+                              </>
+                            ) : (
+                              <>
+                                <EyeOff className="h-2.5 w-2.5" /> Hide
+                              </>
+                            )}
+                          </span>
+                        )}
                       </div>
                     </div>
                   )}
@@ -451,13 +548,13 @@ export function ControlSidebar({
             type="button"
             onClick={onDownloadPdf}
             disabled={isExportingPdf}
-            className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-neutral-900 bg-neutral-900 px-4 py-2.5 text-sm font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.15),0_1px_3px_rgba(0,0,0,0.12)] transition-all duration-150 ease-out hover:bg-neutral-800 active:scale-[0.98] disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-neutral-400 outline-none cursor-pointer"
+            className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-[#252525] bg-[#252525] px-4 py-2.5 text-sm font-semibold text-[#f5f5f5] shadow-xs transition-all duration-150 ease-out hover:bg-[#333333] active:scale-[0.98] disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-[#252525] outline-none cursor-pointer"
           >
-            <Download className="h-4 w-4 text-[#252525] dark:text-[#d0f701]" />
+            <Download className="h-4 w-4 text-[#d0f701]" />
             <span>
               {isExportingPdf ? "Building A4 PDF..." : "Print Cut & Fold Sheets"}
             </span>
-            <span className="ml-0.5 rounded-md bg-white/15 px-1.5 py-0.5 font-mono text-[10px]">
+            <span className="ml-0.5 rounded-md bg-[#d0f701] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#252525]">
               {model.totalSheets + 1}p
             </span>
           </button>
@@ -472,6 +569,32 @@ export function ControlSidebar({
             <Eye className="h-4 w-4" />
           </button>
         </div>
+
+        {onExport3d && (
+          <div className="mt-2 grid grid-cols-3 gap-1.5">
+            {(["glb", "obj", "stl"] as const).map((fmt) => (
+              <button
+                key={fmt}
+                type="button"
+                onClick={() => onExport3d(fmt)}
+                className="flex items-center justify-center gap-1 rounded-lg border border-neutral-200 bg-[#F5F5F5] py-1.5 font-mono text-[11px] font-bold uppercase text-[#252525] hover:bg-[#d0f701] transition-colors cursor-pointer"
+              >
+                <Download className="h-3 w-3" />
+                {fmt}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {hiddenPartIds.size > 0 && onRestoreParts && (
+          <button
+            type="button"
+            onClick={onRestoreParts}
+            className="mt-2 w-full rounded-lg border border-neutral-200 bg-neutral-100 py-1 text-[11px] font-semibold text-[#252525] hover:bg-neutral-200 cursor-pointer"
+          >
+            Restore {hiddenPartIds.size} hidden part{hiddenPartIds.size === 1 ? "" : "s"}
+          </button>
+        )}
 
         <div className="mt-2 flex items-center justify-center gap-2 text-[11px] text-neutral-500">
           {lastExportedFile ? (
