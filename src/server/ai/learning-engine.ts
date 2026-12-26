@@ -6,7 +6,7 @@ import {
   classifyHttpFailure,
 } from "@/server/ai/ai-gateway";
 import type { SubjectAnalysis } from "@/server/ai/vision-engine";
-import { GEMINI_MODEL } from "@/server/ai/gemini-model";
+import { GEMINI_FALLBACK_MODEL, GEMINI_MODEL } from "@/server/ai/gemini-model";
 
 /**
  * Phase 4 Learning Engine (Master Plan §5.4):
@@ -26,7 +26,9 @@ export const partEducationalContentSchema = z.object({
   functionText: z.string().min(1).max(500),
   materialText: z.string().min(1).max(500),
   connectionsSummary: z.string().min(1).max(500),
-  educationalFacts: z.string().min(1).max(800),
+  educationalFacts: z
+    .union([z.string().min(1), z.array(z.string().min(1)).min(1).transform((a) => a.join(" "))])
+    .transform((s) => s.slice(0, 800)),
 });
 
 export const educationalContentSchema = z.object({
@@ -119,6 +121,9 @@ export async function generateEducationalContent(
   );
 
   if (!response.ok) {
+    if (response.status === 503 && model !== GEMINI_FALLBACK_MODEL) {
+      return generateEducationalContent({ ...params, model: GEMINI_FALLBACK_MODEL });
+    }
     const detail = await response.text().catch(() => "");
     const classification = classifyHttpFailure(response.status);
     const message = `Gemini learning request failed with HTTP ${response.status}. ${detail.slice(0, 300)}`;

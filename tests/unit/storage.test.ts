@@ -19,6 +19,7 @@ import {
 import {
   LocalDevPrivateStorageAdapter,
   R2PrivateStorageAdapter,
+  SupabasePrivateStorageAdapter,
   assertProjectOwnerMutationAccess,
   assertProjectReadAccess,
   assertSafePrivateStorageKey,
@@ -289,6 +290,65 @@ describe("R2 Adapter & Local Dev Fallback Adapter Operations", () => {
     await expect(
       local.getPrivateObject("private/uploads/u-1/j-1/photo.png")
     ).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it("supports SupabasePrivateStorageAdapter (put, get, signed URL, prefix delete) and selects it in production", async () => {
+    const calls: Array<{ url: string; method: string }> = [];
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      calls.push({ url, method });
+      if (url.includes("/object/sign/")) {
+        return new Response(
+          JSON.stringify({ signedURL: "/object/sign/kami-papercraft-private/private/u/a.glb?token=abc" }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
+      if (url.includes("/object/list/")) {
+        return new Response(JSON.stringify([{ name: "a.glb", id: "file-1" }]), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      if (method === "GET") {
+        return new Response(new Uint8Array([103, 108, 84, 70]), {
+          status: 200,
+          headers: { "content-type": "model/gltf-binary" },
+        });
+      }
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    };
+
+    const prodEnv = parseServerEnv({
+      NODE_ENV: "production",
+      APP_URL: "https://example.com",
+      DATABASE_URL: "postgresql://u:p@localhost:5432/db",
+      AUTH_SECRET: "a".repeat(32),
+      SERVER_ENCRYPTION_KEY: Buffer.alloc(32, 1).toString("base64"),
+      SUPABASE_URL: "https://proj.supabase.co",
+      SUPABASE_SERVICE_ROLE_KEY: "s".repeat(40),
+    });
+    const storage = createStorageService(prodEnv, { fetchImpl });
+    expect(storage).toBeInstanceOf(SupabasePrivateStorageAdapter);
+    expect(storage.backend).toBe("supabase");
+
+    await storage.putPrivateObject({
+      key: "private/u/a.glb",
+      body: new Uint8Array([103, 108, 84, 70]),
+      contentType: "model/gltf-binary",
+    });
+    const got = await storage.getPrivateObject("private/u/a.glb");
+    expect(got.sizeBytes).toBe(4);
+    const signed = await storage.getSignedDownloadUrl({
+      key: "private/u/a.glb",
+      downloadFileName: "model.glb",
+    });
+    expect(signed.mode).toBe("supabase-signed");
+    expect(signed.url).toContain("https://proj.supabase.co/storage/v1/object/sign/");
+    expect(signed.url).toContain("download=model.glb");
+    const del = await storage.deleteObjectsByPrefix("private/u");
+    expect(del.deletedCount).toBe(1);
+    expect(calls.length).toBe(5);
   });
 });
 

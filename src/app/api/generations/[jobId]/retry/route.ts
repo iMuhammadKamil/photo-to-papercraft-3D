@@ -81,3 +81,5 @@ export const POST = withApiHandler<{ jobId: string }>(
     );
   }
 );
+
+export const maxDuration = 300;

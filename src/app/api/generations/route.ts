@@ -269,3 +269,5 @@ export const POST = withApiHandler(async (request: NextRequest, ctx) => {
     throw err;
   }
 });
+
+export const maxDuration = 300;

@@ -90,6 +90,8 @@ export const serverEnvSchema = z
     STORAGE_BUCKET_NAME: z.string().default("kami-papercraft-private"),
     STORAGE_ACCESS_KEY_ID: emptyToUndefined(z.string()),
     STORAGE_SECRET_ACCESS_KEY: emptyToUndefined(z.string()),
+    SUPABASE_URL: emptyToUndefined(z.string().url()),
+    SUPABASE_SERVICE_ROLE_KEY: emptyToUndefined(z.string().min(20)),
 
     // AI Providers (optional in Phase 1; existing preset mode works when unset)
     GEMINI_API_KEY: emptyToUndefined(z.string()),

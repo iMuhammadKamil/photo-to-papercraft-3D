@@ -75,7 +75,7 @@ describe("Live PostgreSQL 16 — Phase 4/5 generation pipeline", () => {
     // Swap the seeded image-to-3D placeholder for a real provider key the
     // executor adapter understands; restore it in afterAll.
     await prisma.aiProviderConfig.updateMany({
-      where: { engineType: "IMAGE_TO_3D", providerKey: "primary-image-to-3d" },
+      where: { engineType: "IMAGE_TO_3D", providerKey: "local-relief" },
       data: { isEnabled: false },
     });
     await prisma.aiProviderConfig.upsert({
@@ -240,7 +240,7 @@ describe("Live PostgreSQL 16 — Phase 4/5 generation pipeline", () => {
       where: { engineType: "IMAGE_TO_3D", providerKey: "meshy-v2" },
     });
     await prisma.aiProviderConfig.updateMany({
-      where: { engineType: "IMAGE_TO_3D", providerKey: "primary-image-to-3d" },
+      where: { engineType: "IMAGE_TO_3D", providerKey: "local-relief" },
       data: { isEnabled: true },
     });
     await prisma.$disconnect();
@@ -349,7 +349,7 @@ describe("Live PostgreSQL — guest pipeline & artifact downloads", () => {
     vi.stubEnv("PRIMARY_3D_API_KEY", "test-not-a-real-key");
 
     await prisma.aiProviderConfig.updateMany({
-      where: { engineType: "IMAGE_TO_3D", providerKey: "primary-image-to-3d" },
+      where: { engineType: "IMAGE_TO_3D", providerKey: "local-relief" },
       data: { isEnabled: false },
     });
     await prisma.aiProviderConfig.upsert({
@@ -507,7 +507,7 @@ describe("Live PostgreSQL — guest pipeline & artifact downloads", () => {
       where: { engineType: "IMAGE_TO_3D", providerKey: "meshy-v2" },
     });
     await prisma.aiProviderConfig.updateMany({
-      where: { engineType: "IMAGE_TO_3D", providerKey: "primary-image-to-3d" },
+      where: { engineType: "IMAGE_TO_3D", providerKey: "local-relief" },
       data: { isEnabled: true },
     });
     vi.unstubAllEnvs();

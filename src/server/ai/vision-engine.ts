@@ -5,7 +5,7 @@ import {
   ProviderTransientError,
 } from "@/server/ai/ai-gateway";
 import { classifyHttpFailure } from "@/server/ai/ai-gateway";
-import { GEMINI_MODEL } from "@/server/ai/gemini-model";
+import { GEMINI_FALLBACK_MODEL, GEMINI_MODEL } from "@/server/ai/gemini-model";
 
 /**
  * Phase 4 Vision Engine (Master Plan §5.1, §13.1):
@@ -57,7 +57,11 @@ export const subjectAnalysisSchema = z.object({
   difficulty: z.enum(["Beginner", "Intermediate", "Master"]),
   estimatedBuildMinutes: z.number().int().min(5).max(1200),
   isEligibleForPapercraft: z.boolean(),
-  ineligibilityReason: z.string().max(400).optional(),
+  ineligibilityReason: z
+    .string()
+    .max(400)
+    .nullish()
+    .transform((v) => v ?? undefined),
   palette: z.array(z.string().regex(/^#[0-9A-Fa-f]{6}$/)).min(1).max(8),
   parts: z.array(partSpecSchema).min(1).max(12),
 });
@@ -149,6 +153,9 @@ export async function analyzeImageWithGemini(
   );
 
   if (!response.ok) {
+    if (response.status === 503 && model !== GEMINI_FALLBACK_MODEL) {
+      return analyzeImageWithGemini({ ...params, model: GEMINI_FALLBACK_MODEL });
+    }
     const detail = await response.text().catch(() => "");
     const classification = classifyHttpFailure(response.status);
     const message = `Gemini vision request failed with HTTP ${response.status}. ${detail.slice(0, 300)}`;

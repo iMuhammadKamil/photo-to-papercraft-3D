@@ -37,11 +37,11 @@ export interface RetrievedPrivateObject {
 export interface SignedDownloadResult {
   url: string;
   expiresAt: Date;
-  mode: "r2-presigned" | "local-signed";
+  mode: "r2-presigned" | "supabase-signed" | "local-signed";
 }
 
 export interface StoragePort {
-  readonly backend: "r2" | "local";
+  readonly backend: "r2" | "supabase" | "local";
   putPrivateObject(input: PutPrivateObjectInput): Promise<{ key: string; sizeBytes: number }>;
   getPrivateObject(key: string): Promise<RetrievedPrivateObject>;
   deletePrivateObject(key: string): Promise<void>;
@@ -479,6 +479,197 @@ export function resolveR2ConfigFromEnv(
  * Production fails fast with 503 if Cloudflare R2 credentials are missing —
  * never silently writes private user assets to ephemeral serverless disk.
  */
+export class SupabasePrivateStorageAdapter implements StoragePort {
+  public readonly backend = "supabase" as const;
+  private readonly baseUrl: string;
+  private readonly bucket: string;
+  private readonly serviceRoleKey: string;
+  private readonly fetchImpl: typeof fetch;
+
+  constructor(options: {
+    url: string;
+    serviceRoleKey: string;
+    bucket: string;
+    fetchImpl?: typeof fetch;
+  }) {
+    this.baseUrl = options.url.replace(/\/+$/, "");
+    this.bucket = options.bucket;
+    this.serviceRoleKey = options.serviceRoleKey;
+    this.fetchImpl = options.fetchImpl ?? fetch;
+  }
+
+  private headers(extra?: Record<string, string>): Record<string, string> {
+    return {
+      Authorization: `Bearer ${this.serviceRoleKey}`,
+      apikey: this.serviceRoleKey,
+      ...extra,
+    };
+  }
+
+  private encodeKey(safeKey: string): string {
+    return safeKey.split("/").map(encodeURIComponent).join("/");
+  }
+
+  async putPrivateObject(
+    input: PutPrivateObjectInput
+  ): Promise<{ key: string; sizeBytes: number }> {
+    const safeKey = assertSafePrivateStorageKey(input.key);
+    const resp = await this.fetchImpl(
+      `${this.baseUrl}/storage/v1/object/${encodeURIComponent(this.bucket)}/${this.encodeKey(safeKey)}`,
+      {
+        method: "POST",
+        headers: this.headers({
+          "Content-Type": input.contentType || "application/octet-stream",
+          "x-upsert": "true",
+        }),
+        body: Buffer.from(input.body),
+      }
+    );
+    if (!resp.ok) {
+      throw new ServiceUnavailableError(
+        `Supabase Storage upload failed with HTTP ${resp.status}.`,
+        true
+      );
+    }
+    return { key: safeKey, sizeBytes: input.body.byteLength };
+  }
+
+  async getPrivateObject(key: string): Promise<RetrievedPrivateObject> {
+    const safeKey = assertSafePrivateStorageKey(key);
+    const resp = await this.fetchImpl(
+      `${this.baseUrl}/storage/v1/object/${encodeURIComponent(this.bucket)}/${this.encodeKey(safeKey)}`,
+      { method: "GET", headers: this.headers() }
+    );
+    if (resp.status === 404 || resp.status === 400) {
+      throw new NotFoundError("Stored object was not found.");
+    }
+    if (!resp.ok) {
+      throw new ServiceUnavailableError(
+        `Supabase Storage read failed with HTTP ${resp.status}.`,
+        true
+      );
+    }
+    const body = new Uint8Array(await resp.arrayBuffer());
+    return {
+      key: safeKey,
+      body,
+      contentType: resp.headers.get("content-type") || "application/octet-stream",
+      sizeBytes: body.byteLength,
+    };
+  }
+
+  async deletePrivateObject(key: string): Promise<void> {
+    const safeKey = assertSafePrivateStorageKey(key);
+    const resp = await this.fetchImpl(
+      `${this.baseUrl}/storage/v1/object/${encodeURIComponent(this.bucket)}`,
+      {
+        method: "DELETE",
+        headers: this.headers({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ prefixes: [safeKey] }),
+      }
+    );
+    if (resp.status === 404) return;
+    if (!resp.ok) {
+      throw new ServiceUnavailableError(
+        `Supabase Storage delete failed with HTTP ${resp.status}.`,
+        true
+      );
+    }
+  }
+
+  async deleteObjectsByPrefix(prefix: string): Promise<{ deletedCount: number }> {
+    const safePrefix = assertSafePrivateStoragePrefix(prefix).replace(/\/+$/, "");
+    const files: string[] = [];
+    const queue = [safePrefix];
+
+    while (queue.length > 0) {
+      const dir = queue.shift()!;
+      for (let offset = 0; ; offset += 100) {
+        const resp = await this.fetchImpl(
+          `${this.baseUrl}/storage/v1/object/list/${encodeURIComponent(this.bucket)}`,
+          {
+            method: "POST",
+            headers: this.headers({ "Content-Type": "application/json" }),
+            body: JSON.stringify({ prefix: dir, limit: 100, offset }),
+          }
+        );
+        if (!resp.ok) {
+          throw new ServiceUnavailableError(
+            `Supabase Storage list failed with HTTP ${resp.status}.`,
+            true
+          );
+        }
+        const rows = (await resp.json()) as Array<{ name: string; id: string | null }>;
+        for (const row of rows) {
+          const full = dir ? `${dir}/${row.name}` : row.name;
+          if (row.id === null) queue.push(full);
+          else files.push(full);
+        }
+        if (rows.length < 100) break;
+      }
+    }
+
+    for (let i = 0; i < files.length; i += 100) {
+      const batch = files.slice(i, i + 100);
+      const resp = await this.fetchImpl(
+        `${this.baseUrl}/storage/v1/object/${encodeURIComponent(this.bucket)}`,
+        {
+          method: "DELETE",
+          headers: this.headers({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ prefixes: batch }),
+        }
+      );
+      if (!resp.ok && resp.status !== 404) {
+        throw new ServiceUnavailableError(
+          `Supabase Storage batch delete failed with HTTP ${resp.status}.`,
+          true
+        );
+      }
+    }
+    return { deletedCount: files.length };
+  }
+
+  async getSignedDownloadUrl(params: {
+    key: string;
+    expiresInSeconds?: number;
+    downloadFileName?: string;
+  }): Promise<SignedDownloadResult> {
+    const safeKey = assertSafePrivateStorageKey(params.key);
+    const expiresIn = Math.min(Math.max(params.expiresInSeconds ?? 300, 30), 3600);
+    const resp = await this.fetchImpl(
+      `${this.baseUrl}/storage/v1/object/sign/${encodeURIComponent(this.bucket)}/${this.encodeKey(safeKey)}`,
+      {
+        method: "POST",
+        headers: this.headers({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ expiresIn }),
+      }
+    );
+    if (!resp.ok) {
+      throw new ServiceUnavailableError(
+        `Supabase Storage sign failed with HTTP ${resp.status}.`,
+        true
+      );
+    }
+    const data = (await resp.json()) as { signedURL?: string };
+    if (!data.signedURL) {
+      throw new ServiceUnavailableError("Supabase Storage did not return a signed URL.", true);
+    }
+    const signedUrl = new URL(
+      data.signedURL.startsWith("/storage/v1")
+        ? `${this.baseUrl}${data.signedURL}`
+        : `${this.baseUrl}/storage/v1${data.signedURL.startsWith("/") ? "" : "/"}${data.signedURL}`
+    );
+    if (params.downloadFileName) {
+      signedUrl.searchParams.set("download", params.downloadFileName);
+    }
+    return {
+      url: signedUrl.toString(),
+      expiresAt: new Date(Date.now() + expiresIn * 1000),
+      mode: "supabase-signed",
+    };
+  }
+}
+
 export function createStorageService(
   env: ServerEnv = getServerEnv(),
   options: { fetchImpl?: typeof fetch; localRootDir?: string } = {}
@@ -488,9 +679,18 @@ export function createStorageService(
     return new R2PrivateStorageAdapter(r2Config, options.fetchImpl);
   }
 
+  if (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY) {
+    return new SupabasePrivateStorageAdapter({
+      url: env.SUPABASE_URL,
+      serviceRoleKey: env.SUPABASE_SERVICE_ROLE_KEY,
+      bucket: env.STORAGE_BUCKET_NAME || "kami-papercraft-private",
+      fetchImpl: options.fetchImpl,
+    });
+  }
+
   if (env.NODE_ENV === "production") {
     throw new ServiceUnavailableError(
-      "Cloudflare R2 private object storage is required in production.",
+      "Private object storage (Cloudflare R2 or Supabase Storage) is required in production.",
       false
     );
   }

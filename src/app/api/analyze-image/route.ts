@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { UPLOAD_CONSTRAINTS } from "@/server/config/constants";
-import { GEMINI_MODEL } from "@/server/ai/gemini-model";
+import { GEMINI_FALLBACK_MODEL, GEMINI_MODEL } from "@/server/ai/gemini-model";
 import { RateLimitError, ValidationError } from "@/server/http/errors";
 import { readBodyWithCap } from "@/server/http/read-body-with-cap";
 import { getClientIp } from "@/server/http/request-utils";
@@ -285,11 +285,10 @@ Return ONLY valid JSON matching this exact structure:
 Keep dimensions between 0.22 and 1.5 so the modular parts fit together proportionally in 3D space.`;
 
     let geminiRes: Response;
-
-    try {
-      geminiRes = await fetch(
+    const callGemini = (model: string) =>
+      fetch(
         "https://generativelanguage.googleapis.com/v1beta/models/" +
-          encodeURIComponent(GEMINI_MODEL) +
+          encodeURIComponent(model) +
           ":generateContent?key=" +
           encodeURIComponent(apiKey),
         {
@@ -309,6 +308,12 @@ Keep dimensions between 0.22 and 1.5 so the modular parts fit together proportio
           })
         }
       );
+
+    try {
+      geminiRes = await callGemini(GEMINI_MODEL);
+      if (geminiRes.status === 503 && GEMINI_MODEL !== GEMINI_FALLBACK_MODEL) {
+        geminiRes = await callGemini(GEMINI_FALLBACK_MODEL);
+      }
     } catch {
       return NextResponse.json(
         { error: "Image analysis service is temporarily unavailable. Please try again." },

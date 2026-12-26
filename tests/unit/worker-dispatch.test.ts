@@ -533,4 +533,31 @@ describe("Pipeline Runner & POST /api/internal/worker/execute", () => {
       expect.objectContaining({ where: { status: "PENDING_DELETION" } })
     );
   });
-});
+
+  it("authenticates POST /api/internal/worker/cancel and cancels idempotently", async () => {
+    const db = createPipelineMockDb();
+    getDbClientMock.mockReturnValue(db);
+    await createGenerationJob(
+      { uploadedImageId: SAMPLE_IMG_UUID, qualityLevel: "SIMPLE", userId: "u-1", markUploadStageCompleted: true },
+      db as never
+    );
+    const { POST } = await import("@/app/api/internal/worker/cancel/route");
+    const url = "http://localhost:3000/api/internal/worker/cancel";
+    const call = (rawBody: string, signed: boolean) => {
+      const ts = String(Date.now());
+      const headers: Record<string, string> = { "content-type": "application/json" };
+      if (signed) {
+        headers[WORKER_AUTH_CONSTANTS.TIMESTAMP_HEADER] = ts;
+        headers[WORKER_AUTH_CONSTANTS.SIGNATURE_HEADER] = signWorkerPayload(rawBody, ts, WORKER_SECRET);
+      }
+      return POST(new NextRequest(url, { method: "POST", body: rawBody, headers }));
+    };
+    const raw = JSON.stringify({ action: "cancel", jobId: SAMPLE_JOB_UUID });
+
+    expect((await call(raw, false)).status).toBe(401);
+    for (let n = 0; n < 2; n++) {
+      const resp = await call(raw, true);
+      expect(resp.status).toBe(200);
+      expect((await resp.json()).data.status).toBe("CANCELED");
+    }
+  });});
