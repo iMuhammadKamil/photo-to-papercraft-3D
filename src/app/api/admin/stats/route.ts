@@ -45,7 +45,7 @@ export const GET = withApiHandler(async (request: NextRequest, ctx) => {
       users: { total: totalUsers, newThisMonth: newUsersThisMonth },
       jobs: { total: totalJobs, completed: completedJobs, failed: failedJobs, inFlight: runningJobs },
       generationsThisMonth: generationsThisMonth._sum.successfulGenerations ?? 0,
-      projects: { count: storage._count, storageBytes: storage._sum.totalStorageBytes ?? 0 },
+      projects: { count: storage._count, storageBytes: Number(storage._sum.totalStorageBytes ?? 0) },
       providers,
     },
     { requestId: ctx.requestId }

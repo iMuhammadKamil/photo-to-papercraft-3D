@@ -22,7 +22,7 @@ export const GET = withApiHandler(async (request: NextRequest, ctx) => {
         identity: "user",
         user: auth.user,
         quota,
-        storageUsedBytes: storage._sum.totalStorageBytes ?? 0,
+        storageUsedBytes: Number(storage._sum.totalStorageBytes ?? 0),
       },
       { requestId: ctx.requestId }
     );

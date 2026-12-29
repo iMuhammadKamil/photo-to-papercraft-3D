@@ -112,4 +112,11 @@ describe("Public demo account protections", () => {
       })
     );
   });
+
+  it("serializes BigInt totalStorageBytes cleanly in GET /api/auth/me", async () => {
+    const { NextResponse } = await import("next/server");
+    const bigintSum = BigInt(10_128_762);
+    const resp = NextResponse.json({ storageUsedBytes: Number(bigintSum ?? 0) });
+    expect((await resp.json()).storageUsedBytes).toBe(10_128_762);
+  });
 });

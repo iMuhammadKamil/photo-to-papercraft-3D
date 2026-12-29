@@ -89,6 +89,7 @@ export const GET = withApiHandler(async (request: NextRequest, ctx) => {
     {
       projects: projects.map((project) => ({
         ...project,
+        totalStorageBytes: Number(project.totalStorageBytes ?? 0),
         polygonCount: project.model3D?.polygonCount ?? 0,
         partsCount: project.model3D?.partsCount ?? 0,
         totalSheets: project.papercraftDocument?.totalSheets ?? 0,
