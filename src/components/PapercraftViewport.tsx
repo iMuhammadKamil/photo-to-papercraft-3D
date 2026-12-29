@@ -20,6 +20,13 @@ import {
   PapercraftModel,
   PapercraftPart,
 } from "@/types/papercraft";
+import {
+  clamp01,
+  computeGlueTabState,
+  computePanelFoldAngle,
+  computePartFoldState,
+  easeInOutCubic,
+} from "@/lib/fold-math";
 
 type CameraSide =
   | "iso"
@@ -63,14 +70,6 @@ interface PapercraftViewportProps {
   hiddenPartIds?: Set<string>;
   onToggleHidePart?: (partId: string) => void;
   onRestoreParts?: () => void;
-}
-
-function clamp01(v: number) {
-  return Math.max(0, Math.min(1, v));
-}
-
-function easeInOutCubic(t: number) {
-  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
 
 /**
@@ -207,14 +206,16 @@ function createPanelGeometry(
 function GlueTabFlap({
   edge,
   panelSize,
-  foldNormalized,
+  partFoldRef,
   visible,
 }: {
   edge: "front" | "back" | "left" | "right";
   panelSize: [number, number];
-  foldNormalized: number;
+  partFoldRef: React.MutableRefObject<number>;
   visible: boolean;
 }) {
+  const outerRef = useRef<THREE.Group>(null);
+  const tuckRef = useRef<THREE.Group>(null);
   const [w, d] = panelSize;
   const tabDepth = 0.065;
   const tabLen = Math.min(0.45, (edge === "front" || edge === "back" ? w : d) * 0.58);
@@ -260,13 +261,17 @@ function GlueTabFlap({
 
   useEffect(() => () => geom.dispose(), [geom]);
 
-  const tuckAngle =
-    -easeInOutCubic(clamp01((foldNormalized - 0.15) / 0.75)) * (Math.PI * 0.54);
-  if (!visible || foldNormalized > 0.96) return null;
+  useFrame(() => {
+    const state = computeGlueTabState(partFoldRef.current);
+    if (outerRef.current) outerRef.current.visible = visible && state.visible;
+    if (tuckRef.current) tuckRef.current.rotation.x = state.tuckAngle;
+  });
+
+  if (!visible) return null;
 
   return (
-    <group position={pos} rotation={[0, rotY, 0]}>
-      <group rotation={[tuckAngle, 0, 0]}>
+    <group ref={outerRef} position={pos} rotation={[0, rotY, 0]}>
+      <group ref={tuckRef}>
         <mesh geometry={geom}>
           <meshStandardMaterial
             color="#EFE9DC"
@@ -350,7 +355,7 @@ function PaperAppliqueMesh({
 
 interface FoldablePanelNodeProps {
   panel: FoldPanel3D;
-  foldNormalized: number;
+  partFoldRef: React.MutableRefObject<number>;
   normalMap: THREE.DataTexture | null;
   normalScaleVec: THREE.Vector2;
   wireframe: boolean;
@@ -361,7 +366,7 @@ interface FoldablePanelNodeProps {
 
 function FoldablePanelNode({
   panel,
-  foldNormalized,
+  partFoldRef,
   normalMap,
   normalScaleVec,
   wireframe,
@@ -369,6 +374,7 @@ function FoldablePanelNode({
   isSelected,
   isDimmed,
 }: FoldablePanelNodeProps) {
+  const hingeRef = useRef<THREE.Group>(null);
   const hasMesh = panel.hasMesh !== false;
 
   const geometry = useMemo(
@@ -385,24 +391,26 @@ function FoldablePanelNode({
     };
   }, [geometry]);
 
-  const order = panel.foldOrder ?? 0;
-  const start = Math.min(0.42, order * 0.25);
-  const span = Math.max(0.25, 0.92 - start);
-  const localT = easeInOutCubic(clamp01((foldNormalized - start) / span));
-  const currentAngle = panel.foldAngle * localT;
-
-  const rotation: [number, number, number] = [
-    panel.hingeAxis === "x" ? currentAngle : 0,
-    panel.hingeAxis === "y" ? currentAngle : 0,
-    panel.hingeAxis === "z" ? currentAngle : 0,
-  ];
+  useFrame(() => {
+    if (!hingeRef.current) return;
+    const angle = computePanelFoldAngle(
+      panel.foldAngle,
+      partFoldRef.current,
+      panel.foldOrder ?? 0
+    );
+    hingeRef.current.rotation.set(
+      panel.hingeAxis === "x" ? angle : 0,
+      panel.hingeAxis === "y" ? angle : 0,
+      panel.hingeAxis === "z" ? angle : 0
+    );
+  });
 
   const creaseWidth =
     panel.hingeAxis === "x" ? panel.size[0] * 0.94 : panel.size[1] * 0.94;
   const creaseColor = panel.creaseType === "valley" ? "#2B5B84" : "#C94A29";
 
   return (
-    <group position={panel.hingePos} rotation={rotation}>
+    <group ref={hingeRef} position={panel.hingePos}>
       {showEdges && hasMesh && Math.abs(panel.foldAngle) > 0.01 && (
         <Line
           points={
@@ -470,7 +478,7 @@ function FoldablePanelNode({
               key={`${panel.id}-tab-${edge}`}
               edge={edge}
               panelSize={panel.size}
-              foldNormalized={foldNormalized}
+              partFoldRef={partFoldRef}
               visible={showEdges}
             />
           ))}
@@ -479,7 +487,7 @@ function FoldablePanelNode({
           <FoldablePanelNode
             key={child.id}
             panel={child}
-            foldNormalized={foldNormalized}
+            partFoldRef={partFoldRef}
             normalMap={normalMap}
             normalScaleVec={normalScaleVec}
             wireframe={wireframe}
@@ -496,7 +504,7 @@ function FoldablePanelNode({
 interface PartAssemblyProps {
   part: PapercraftPart;
   totalParts: number;
-  foldNormalized: number;
+  smoothFoldRef: React.MutableRefObject<number>;
   normalMap: THREE.DataTexture | null;
   normalScaleVec: THREE.Vector2;
   wireframe: boolean;
@@ -512,7 +520,7 @@ interface PartAssemblyProps {
 function PartAssembly({
   part,
   totalParts,
-  foldNormalized,
+  smoothFoldRef,
   normalMap,
   normalScaleVec,
   wireframe,
@@ -525,22 +533,8 @@ function PartAssembly({
   onSelect,
 }: PartAssemblyProps) {
   const groupRef = useRef<THREE.Group>(null);
+  const partFoldRef = useRef<number>(1);
 
-  // Stagger modular parts sequentially during assembly (or use full 0..1 when soloing one part)
-  const staggerSpan = 0.28;
-  const partDelay =
-    isSoloActive || totalParts <= 1
-      ? 0
-      : ((part.stepOrder - 1) / (totalParts - 1)) * staggerSpan;
-  const partFold = isSoloActive
-    ? foldNormalized
-    : clamp01((foldNormalized - partDelay * 0.55) / (1 - staggerSpan * 0.55));
-
-  const dockT = easeInOutCubic(
-    clamp01((foldNormalized - (0.38 + partDelay)) / Math.max(0.22, 0.62 - partDelay))
-  );
-
-  // Radial 3D explode vector from model centroid [0, 0.55, 0] so every modular part separates cleanly
   const explodeVec: [number, number, number] = useMemo(() => {
     if (!exploded) return [0, 0, 0];
     const [ax, ay, az] = part.assembledPosition;
@@ -554,29 +548,46 @@ function PartAssembly({
     return [dx * 0.65, dy * 0.65 + (part.stepOrder - 1) * 0.08, dz * 0.65];
   }, [exploded, part.assembledPosition, part.stepOrder]);
 
-  const targetAssembledPos: [number, number, number] = isSoloActive
-    ? [0, 0.55, 0]
-    : part.assembledPosition;
+  const explodeProgressRef = useRef(exploded ? 1 : 0);
 
-  const pos: [number, number, number] = [
-    THREE.MathUtils.lerp(part.flatPosition[0], targetAssembledPos[0], dockT) +
-      explodeVec[0] * dockT,
-    THREE.MathUtils.lerp(part.flatPosition[1], targetAssembledPos[1], dockT) +
-      explodeVec[1] * dockT,
-    THREE.MathUtils.lerp(part.flatPosition[2], targetAssembledPos[2], dockT) +
-      explodeVec[2] * dockT,
-  ];
+  useFrame((_, delta) => {
+    const dt = Math.min(delta, 0.05);
+    const { partFold, dockT } = computePartFoldState(
+      smoothFoldRef.current,
+      part.stepOrder,
+      totalParts,
+      isSoloActive
+    );
+    partFoldRef.current = partFold;
 
-  const rot: [number, number, number] = [
-    THREE.MathUtils.lerp(part.flatRotation[0], part.assembledRotation[0], dockT),
-    THREE.MathUtils.lerp(part.flatRotation[1], part.assembledRotation[1], dockT),
-    THREE.MathUtils.lerp(part.flatRotation[2], part.assembledRotation[2], dockT),
-  ];
+    explodeProgressRef.current = THREE.MathUtils.damp(
+      explodeProgressRef.current,
+      exploded ? 1 : 0,
+      10,
+      dt
+    );
+    const expScale = explodeProgressRef.current * dockT;
 
-  useFrame(() => {
     if (!groupRef.current) return;
-    groupRef.current.position.y =
-      pos[1] + (isSelected ? Math.sin(performance.now() * 0.004) * 0.012 : 0);
+    const targetPos: [number, number, number] = isSoloActive
+      ? [0, 0.55, 0]
+      : part.assembledPosition;
+
+    const hoverY = isSelected ? Math.sin(performance.now() * 0.004) * 0.012 : 0;
+    groupRef.current.position.set(
+      THREE.MathUtils.lerp(part.flatPosition[0], targetPos[0], dockT) +
+        explodeVec[0] * expScale,
+      THREE.MathUtils.lerp(part.flatPosition[1], targetPos[1], dockT) +
+        explodeVec[1] * expScale +
+        hoverY,
+      THREE.MathUtils.lerp(part.flatPosition[2], targetPos[2], dockT) +
+        explodeVec[2] * expScale
+    );
+    groupRef.current.rotation.set(
+      THREE.MathUtils.lerp(part.flatRotation[0], part.assembledRotation[0], dockT),
+      THREE.MathUtils.lerp(part.flatRotation[1], part.assembledRotation[1], dockT),
+      THREE.MathUtils.lerp(part.flatRotation[2], part.assembledRotation[2], dockT)
+    );
   });
 
   if (isHiddenSolo) return null;
@@ -585,8 +596,6 @@ function PartAssembly({
     <group
       ref={groupRef}
       name={`part-${part.letterLabel}-${part.id}`}
-      position={pos}
-      rotation={rot}
       onClick={(e) => {
         e.stopPropagation();
         onSelect();
@@ -594,7 +603,7 @@ function PartAssembly({
     >
       <FoldablePanelNode
         panel={part.rootPanel}
-        foldNormalized={partFold}
+        partFoldRef={partFoldRef}
         normalMap={normalMap}
         normalScaleVec={normalScaleVec}
         wireframe={wireframe}
@@ -658,9 +667,21 @@ function CircularStudioGrid() {
   );
 }
 
-function VirtualPaperSheets({ foldNormalized }: { foldNormalized: number }) {
-  const opacity = clamp01(1 - (foldNormalized - 0.35) / 0.45);
-  if (opacity <= 0.01) return null;
+function VirtualPaperSheets({
+  smoothFoldRef,
+}: {
+  smoothFoldRef: React.MutableRefObject<number>;
+}) {
+  const groupRef = useRef<THREE.Group>(null);
+  const matRefs = useRef<Array<THREE.MeshStandardMaterial | null>>([]);
+
+  useFrame(() => {
+    const opacity = clamp01(1 - (smoothFoldRef.current - 0.35) / 0.45);
+    if (groupRef.current) groupRef.current.visible = opacity > 0.01;
+    for (const mat of matRefs.current) {
+      if (mat) mat.opacity = opacity * 0.9;
+    }
+  });
 
   const sheets: { pos: [number, number, number]; size: [number, number] }[] = [
     { pos: [-1.4, 0.005, -0.35], size: [2.1, 2.97] },
@@ -668,7 +689,7 @@ function VirtualPaperSheets({ foldNormalized }: { foldNormalized: number }) {
   ];
 
   return (
-    <group>
+    <group ref={groupRef}>
       {sheets.map((sheet, idx) => (
         <mesh
           key={`sheet-${idx}`}
@@ -678,10 +699,13 @@ function VirtualPaperSheets({ foldNormalized }: { foldNormalized: number }) {
         >
           <planeGeometry args={sheet.size} />
           <meshStandardMaterial
+            ref={(el) => {
+              matRefs.current[idx] = el;
+            }}
             color="#FFFFFF"
             roughness={0.92}
             transparent
-            opacity={opacity * 0.9}
+            opacity={0.9}
           />
           <Edges threshold={1} color="#CFC7B8" />
         </mesh>
@@ -717,8 +741,8 @@ function PapercraftScene({
   controlsRef: React.RefObject<React.ComponentRef<typeof OrbitControls> | null>;
   cameraGoalRef: React.MutableRefObject<THREE.Vector3 | null>;
 }) {
-  const [smoothFold, setSmoothFold] = useState(targetFold);
   const smoothFoldRef = useRef(targetFold);
+  const connGroupRef = useRef<THREE.Group>(null);
   const normalMap = useMemo(() => createCardstockNormalMap(), []);
   const normalScaleVec = useMemo(() => new THREE.Vector2(0.08, 0.08), []);
 
@@ -729,24 +753,28 @@ function PapercraftScene({
   }, [normalMap]);
 
   useFrame((state, delta) => {
+    const dt = Math.min(delta, 0.05);
     const camera = state.camera;
-    const nextFold = THREE.MathUtils.damp(
-      smoothFoldRef.current,
-      targetFold,
-      8,
-      delta
-    );
-    if (Math.abs(nextFold - smoothFoldRef.current) > 0.0005) {
-      smoothFoldRef.current = nextFold;
-      setSmoothFold(nextFold);
+    const diff = targetFold - smoothFoldRef.current;
+    const nextFold =
+      Math.abs(diff) < 0.0004
+        ? targetFold
+        : THREE.MathUtils.damp(smoothFoldRef.current, targetFold, 11, dt);
+    smoothFoldRef.current = nextFold;
+
+    if (connGroupRef.current) {
+      connGroupRef.current.visible =
+        showConnections &&
+        !hiddenPartIds.has(model.parts[0]?.id ?? "") &&
+        nextFold > 0.55;
     }
 
     // Smoothly transition camera position when a 4-side preset button was clicked
     if (cameraGoalRef.current) {
       const goal = cameraGoalRef.current;
-      camera.position.x = THREE.MathUtils.damp(camera.position.x, goal.x, 7, delta);
-      camera.position.y = THREE.MathUtils.damp(camera.position.y, goal.y, 7, delta);
-      camera.position.z = THREE.MathUtils.damp(camera.position.z, goal.z, 7, delta);
+      camera.position.x = THREE.MathUtils.damp(camera.position.x, goal.x, 7, dt);
+      camera.position.y = THREE.MathUtils.damp(camera.position.y, goal.y, 7, dt);
+      camera.position.z = THREE.MathUtils.damp(camera.position.z, goal.z, 7, dt);
       if (camera.position.distanceTo(goal) < 0.02) {
         camera.position.copy(goal);
         cameraGoalRef.current = null;
@@ -759,18 +787,18 @@ function PapercraftScene({
       const dockT = easeInOutCubic(clamp01((nextFold - 0.3) / 0.7));
       const desiredTargetY = THREE.MathUtils.lerp(0.15, 0.78, dockT);
       const desiredTargetZ = THREE.MathUtils.lerp(-0.15, 0.16, dockT);
-      controls.target.x = THREE.MathUtils.damp(controls.target.x, 0, 5, delta);
+      controls.target.x = THREE.MathUtils.damp(controls.target.x, 0, 5, dt);
       controls.target.y = THREE.MathUtils.damp(
         controls.target.y,
         desiredTargetY,
         5,
-        delta
+        dt
       );
       controls.target.z = THREE.MathUtils.damp(
         controls.target.z,
         desiredTargetZ,
         5,
-        delta
+        dt
       );
       controls.update();
     }
@@ -799,23 +827,21 @@ function PapercraftScene({
   return (
     <>
       <CircularStudioGrid />
-      <VirtualPaperSheets foldNormalized={smoothFold} />
+      <VirtualPaperSheets smoothFoldRef={smoothFoldRef} />
 
-      {showConnections && !hiddenPartIds.has(model.parts[0]?.id ?? "") && smoothFold > 0.5 && (
-        <group>
-          {connectionLines.map((line) => (
-            <Line
-              key={`conn-${line.id}`}
-              points={[line.from, line.to]}
-              color={line.selected ? "#D0F701" : "#929292"}
-              lineWidth={line.selected ? 2 : 1}
-              dashed
-              dashSize={0.05}
-              gapSize={0.03}
-            />
-          ))}
-        </group>
-      )}
+      <group ref={connGroupRef} visible={false}>
+        {connectionLines.map((line) => (
+          <Line
+            key={`conn-${line.id}`}
+            points={[line.from, line.to]}
+            color={line.selected ? "#D0F701" : "#929292"}
+            lineWidth={line.selected ? 2 : 1}
+            dashed
+            dashSize={0.05}
+            gapSize={0.03}
+          />
+        ))}
+      </group>
 
       <group>
         {model.parts.map((part) => {
@@ -827,7 +853,7 @@ function PapercraftScene({
               key={part.id}
               part={part}
               totalParts={model.parts.length}
-              foldNormalized={smoothFold}
+              smoothFoldRef={smoothFoldRef}
               normalMap={normalMap}
               normalScaleVec={normalScaleVec}
               wireframe={wireframe}
@@ -859,6 +885,7 @@ export function PapercraftViewport({
   onRestoreParts,
 }: PapercraftViewportProps) {
   const [isPlaying, setIsPlaying] = useState(false);
+  const [playDirection, setPlayDirection] = useState<1 | -1>(1);
   const [playbackSpeed, setPlaybackSpeed] = useState<PlaybackSpeed>("medium");
   const [wireframe, setWireframe] = useState(false);
   const [showEdges, setShowEdges] = useState(true);
@@ -884,26 +911,35 @@ export function PapercraftViewport({
     if (!isPlaying) return;
     let frameId: number;
     let lastTime = performance.now();
-    const startFrom = foldProgressRef.current;
-    let current = startFrom >= 100 ? 0 : startFrom;
+    let current = foldProgressRef.current;
+    let lastReported = Math.round(current);
     const rate = PLAYBACK_SPEEDS[playbackSpeed].rate;
 
     const tick = (now: number) => {
-      const dt = (now - lastTime) / 1000;
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
       lastTime = now;
-      current += dt * rate;
-      if (current >= 100) {
+      current += dt * rate * playDirection;
+      if (playDirection === 1 && current >= 100) {
         onFoldProgressChange(100);
         setIsPlaying(false);
         return;
       }
-      onFoldProgressChange(Math.round(current));
+      if (playDirection === -1 && current <= 0) {
+        onFoldProgressChange(0);
+        setIsPlaying(false);
+        return;
+      }
+      const rounded = Math.round(current);
+      if (rounded !== lastReported) {
+        lastReported = rounded;
+        onFoldProgressChange(rounded);
+      }
       frameId = requestAnimationFrame(tick);
     };
 
     frameId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frameId);
-  }, [isPlaying, playbackSpeed, onFoldProgressChange]);
+  }, [isPlaying, playDirection, playbackSpeed, onFoldProgressChange]);
 
   const foldNormalized = foldProgress / 100;
   const activePart = model.parts.find((p) => p.id === selectedPartId) ?? null;
@@ -1261,13 +1297,26 @@ export function PapercraftViewport({
               <button
                 type="button"
                 onClick={() => {
-                  if (foldProgress >= 100 && !isPlaying) {
-                    onFoldProgressChange(0);
+                  if (!isPlaying) {
+                    setPlayDirection(foldProgress >= 100 ? -1 : 1);
                   }
                   setIsPlaying((p) => !p);
                 }}
-                className="flex h-8 w-8 items-center justify-center rounded-full border border-neutral-900 bg-neutral-900 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.15)] transition-all duration-150 ease-out hover:bg-neutral-800 active:scale-[0.96] focus-visible:ring-2 focus-visible:ring-neutral-400 outline-none cursor-pointer"
-                aria-label={isPlaying ? "Pause fold animation" : "Play fold animation"}
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-[#252525] bg-[#252525] text-[#d0f701] shadow-xs transition-all duration-150 ease-out hover:bg-[#333333] active:scale-[0.96] focus-visible:ring-2 focus-visible:ring-[#252525] outline-none cursor-pointer"
+                aria-label={
+                  isPlaying
+                    ? "Pause fold animation"
+                    : foldProgress >= 100
+                    ? "Unfold model"
+                    : "Fold model"
+                }
+                title={
+                  isPlaying
+                    ? "Pause"
+                    : foldProgress >= 100
+                    ? "Smoothly unfold (100% → 0%)"
+                    : "Smoothly fold (0% → 100%)"
+                }
               >
                 {isPlaying ? (
                   <Pause className="h-3.5 w-3.5" />
@@ -1368,9 +1417,9 @@ export function PapercraftViewport({
         </div>
       </div>
 
-      {/* Subtle Bottom Corner Studio Indicators (Desktop XL) */}
+      {/* Subtle Bottom Corner Studio Indicators (Desktop 2XL so it never overlaps Fold Dock) */}
       {showEdges && (
-        <div className="pointer-events-none absolute bottom-5 left-5 hidden xl:flex items-center gap-3 rounded-full border border-neutral-200/70 bg-white/75 px-3.5 py-1.5 text-[11px] text-neutral-600 shadow-xs backdrop-blur-md">
+        <div className="pointer-events-none absolute bottom-5 left-5 hidden 2xl:flex items-center gap-3 rounded-full border border-neutral-200/70 bg-white/75 px-3.5 py-1.5 text-[11px] text-neutral-600 shadow-xs backdrop-blur-md">
           <span className="flex items-center gap-1.5">
             <span className="inline-block h-0.5 w-3.5 border-t-2 border-dashed border-[#C94A29]" />
             Mountain
