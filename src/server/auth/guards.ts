@@ -46,7 +46,7 @@ export async function assertNotInMaintenance(
   const { maintenanceMode } = await getEffectiveSystemSettings(db);
   if (maintenanceMode) {
     throw new ServiceUnavailableError(
-      "Kami Studio is currently undergoing scheduled maintenance. New generations are temporarily paused.",
+      "Foldify is currently undergoing scheduled maintenance. New generations are temporarily paused.",
       true
     );
   }

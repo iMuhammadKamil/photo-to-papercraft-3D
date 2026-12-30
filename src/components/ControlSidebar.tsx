@@ -134,7 +134,7 @@ export function ControlSidebar({
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-sm font-extrabold tracking-tight text-[#252525]">
-                  Kami Studio
+                  Foldify
                 </h1>
                 <span className="rounded-md bg-[#d0f701] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#252525]">
                   3D

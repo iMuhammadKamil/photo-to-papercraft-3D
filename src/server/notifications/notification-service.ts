@@ -87,7 +87,7 @@ export async function sendTransactionalNotificationEmail(params: {
   // Use Resend's free-tier onboarding sender when EMAIL_FROM is still the placeholder default.
   const fromAddress =
     !env.EMAIL_FROM || env.EMAIL_FROM === "noreply@example.com"
-      ? "Kami Studio <onboarding@resend.dev>"
+      ? "Foldify <onboarding@resend.dev>"
       : env.EMAIL_FROM;
 
   const html =
@@ -240,10 +240,10 @@ export async function dispatchTerminalJobNotifications(params: {
 
   if (shouldAttemptEmail) {
     const appOrigin = new URL(env.APP_URL).origin;
-    const emailBody = `${copy.message}\n\nOpen Kami 3D Papercraft Studio: ${appOrigin}`;
+    const emailBody = `${copy.message}\n\nOpen Foldify: ${appOrigin}`;
     emailSent = await sendTransactionalNotificationEmail({
       to: user.email,
-      subject: `Kami Studio — ${copy.title}`,
+      subject: `Foldify — ${copy.title}`,
       text: emailBody,
       env,
       fetchImpl: params.fetchImpl,

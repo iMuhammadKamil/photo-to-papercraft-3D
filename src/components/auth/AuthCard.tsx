@@ -135,12 +135,12 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
               <path d="M16 4v10m0 0 10-2m-10 2L6 12m10 2v14" className="stroke-[#252525] dark:stroke-[#d0f701]" strokeWidth="1.75" fill="none" />
             </svg>
           </span>
-          <span>Kami Studio</span>
+          <span>Foldify</span>
         </Link>
 
         <div className="kami-card p-6 sm:p-8 shadow-sm">
           <h1 className="text-2xl font-extrabold tracking-tight">
-            {isLogin ? "Sign in to Kami Studio" : "Create your free account"}
+            {isLogin ? "Sign in to Foldify" : "Create your free account"}
           </h1>
           <p className="mt-1.5 text-sm leading-relaxed text-[var(--kami-muted)]">
             {isLogin
@@ -317,7 +317,7 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
         <p className="mt-6 text-left text-sm text-[var(--kami-muted)]">
           {isLogin ? (
             <>
-              New to Kami?{" "}
+              New to Foldify?{" "}
               <Link href="/register" className="font-bold text-[var(--kami-ink)] underline decoration-[#d0f701] decoration-2 underline-offset-4 kami-focus">
                 Create an account
               </Link>

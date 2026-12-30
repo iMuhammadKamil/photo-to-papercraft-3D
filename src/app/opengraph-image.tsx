@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 
-export const alt = "Kami 3D Papercraft Studio — turn photos into buildable paper art";
+export const alt = "Foldify — Turn Any Photo Into 3D Papercraft.";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -42,9 +42,9 @@ export default function OpengraphImage() {
               fontWeight: 800,
             }}
           >
-            K
+            F
           </div>
-          <div style={{ fontSize: 30, fontWeight: 700, color: "#929292" }}>Kami Studio</div>
+          <div style={{ fontSize: 30, fontWeight: 700, color: "#929292" }}>Foldify</div>
         </div>
         <div
           style={{
@@ -56,7 +56,7 @@ export default function OpengraphImage() {
             lineHeight: 1.12,
           }}
         >
-          Turn any photo into a buildable papercraft sculpture
+          Turn Any Photo Into 3D Papercraft.
         </div>
         <div style={{ display: "flex", marginTop: 26, fontSize: 28, color: "#929292" }}>
           AI 3D models · exploded views · print-ready A4 sheets

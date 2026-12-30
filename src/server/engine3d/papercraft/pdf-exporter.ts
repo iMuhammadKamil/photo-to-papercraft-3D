@@ -45,7 +45,7 @@ export function buildPapercraftPdf(params: PapercraftPdfParams): Uint8Array {
     doc.setFont("helvetica", "bold");
     doc.setFontSize(7.5);
     doc.setTextColor(37, 37, 37);
-    doc.text("KAMI 3D", 19, 7.3, { align: "center" });
+    doc.text("FOLDIFY", 19, 7.3, { align: "center" });
 
     doc.setFont("helvetica", "bold");
     doc.setFontSize(10.5);
@@ -198,7 +198,7 @@ export function buildAssemblyGuidePdf(params: AssemblyGuidePdfParams): Uint8Arra
   doc.setFont("helvetica", "bold");
   doc.setFontSize(8);
   doc.setTextColor(37, 37, 37);
-  doc.text("KAMI 3D PAPERCRAFT", margin + 23, 20.7, { align: "center" });
+  doc.text("FOLDIFY 3D", margin + 23, 20.7, { align: "center" });
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(22);
@@ -250,7 +250,7 @@ export function buildAssemblyGuidePdf(params: AssemblyGuidePdfParams): Uint8Arra
 
   doc.setFontSize(8);
   doc.setTextColor(146, 146, 146);
-  doc.text("Kami 3D Papercraft Studio — Print A4 at 100% scale", margin, height - 12);
+  doc.text("Foldify — Turn Any Photo Into 3D Papercraft · Print A4 at 100% scale", margin, height - 12);
 
   // Step Pages (always start on a NEW page so steps never collide with the cover!)
   params.steps.forEach((step, index) => {

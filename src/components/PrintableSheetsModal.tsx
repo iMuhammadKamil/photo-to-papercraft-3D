@@ -220,7 +220,7 @@ function CoverOverviewPage({
 
       {/* Footer */}
       <div className="mt-6 flex items-center justify-between border-t border-neutral-200/70 pt-3 text-[11px] text-neutral-400">
-        <span>Brought to life by Kami 3D Papercraft Studio</span>
+        <span>Brought to life by Foldify</span>
         <span>Page 1 of {totalPages}</span>
       </div>
     </div>
@@ -406,7 +406,7 @@ function HowToBuildSection({
           </div>
 
           <div className="mt-6 flex items-center justify-between border-t border-neutral-200/70 pt-3 text-[11px] text-neutral-400">
-            <span>Brought to life by Kami 3D Papercraft Studio</span>
+            <span>Brought to life by Foldify</span>
             <span>Page {2 + pIdx} of {totalPages}</span>
           </div>
         </div>
@@ -593,7 +593,7 @@ export function PrintableSheetsModal({
       className="print-modal-root fixed inset-0 z-50 flex flex-col bg-neutral-900/75 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
-      aria-label="Kami Papercraft Manual Preview"
+      aria-label="Foldify Papercraft Manual Preview"
     >
       {/* Top Toolbar */}
       <div className="no-print flex flex-wrap items-center justify-between gap-3 border-b border-neutral-200 bg-white px-6 py-3.5">
@@ -714,7 +714,7 @@ export function PrintableSheetsModal({
               </div>
 
               <div className="mt-6 flex items-center justify-between border-t border-neutral-200/70 pt-3 text-[11px] text-neutral-400">
-                <span>Brought to life by Kami 3D Papercraft Studio</span>
+                <span>Brought to life by Foldify</span>
                 <span>Page {pageNum} of {totalPages}</span>
               </div>
             </div>

@@ -60,8 +60,8 @@ export const POST = withApiHandler(async (request: NextRequest, ctx) => {
   void sendTransactionalNotificationEmail({
     to: user.email,
     badge: "Welcome",
-    subject: "Welcome to Kami 3D Papercraft Studio",
-    text: `Hi${user.name ? ` ${user.name}` : ""}, your free Kami Studio account is ready.\nYou have 5 AI 3D generations per month, 5 saved project slots, and full GLB, OBJ, STL and printable A4 PDF exports.`,
+    subject: "Welcome to Foldify",
+    text: `Hi${user.name ? ` ${user.name}` : ""}, your free Foldify account is ready.\nYou have 5 AI 3D generations per month, 5 saved project slots, and full GLB, OBJ, STL and printable A4 PDF exports.`,
     ctaLabel: "Open Your Dashboard",
     ctaUrl: dashboardUrl,
     env,

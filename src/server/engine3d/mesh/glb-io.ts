@@ -226,7 +226,7 @@ interface GlbOutJson {
 
 export function exportGlb(parts: GlbExportPart[]): Uint8Array {
   const json: GlbOutJson = {
-    asset: { version: "2.0", generator: "Kami 3D Papercraft Studio" },
+    asset: { version: "2.0", generator: "Foldify" },
     scene: 0,
     scenes: [{ nodes: [] }],
     nodes: [],

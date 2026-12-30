@@ -1752,7 +1752,7 @@ export function buildModelFromAnalysis(
     subtitle:
       analysis.source === "gemini"
         ? "Made from your photo"
-        : "Kami Studio Edition",
+        : "Foldify Studio Edition",
     summary:
       analysis.summary ||
       `A sculpted low-poly papercraft ${analysis.subjectName.toLowerCase()} designed to print, cut, score and fold from ${totalSheets} A4 cardstock sheets.`,

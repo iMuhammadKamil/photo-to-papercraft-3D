@@ -93,7 +93,7 @@ function drawPageFooter(doc: jsPDF, pageNum: number, totalPages: number) {
   doc.setFont("helvetica", "normal");
   doc.setFontSize(7.5);
   doc.setTextColor(135, 130, 122);
-  doc.text("Brought to life by Kami 3D Papercraft Studio", M, fy);
+  doc.text("Brought to life by Foldify", M, fy);
   doc.text(`Page ${pageNum} of ${totalPages}`, PAGE_W - M, fy, {
     align: "right",
   });
@@ -193,7 +193,7 @@ function renderCoverPage(
   doc.setFont("helvetica", "bold");
   doc.setFontSize(11);
   doc.setTextColor(28, 28, 28);
-  doc.text("kami", M + 7.5, y);
+  doc.text("foldify", M + 7.5, y);
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8.5);

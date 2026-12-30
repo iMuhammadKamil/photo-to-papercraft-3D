@@ -694,7 +694,7 @@ async function executeGeometryProcessing(
   // with one node + base-color material per part.
   const objText = exportObj(
     segmentation.parts.map((p) => ({ name: p.partCode, mesh: p.mesh })),
-    `Kami 3D Papercraft Studio — ${vision.subjectName}`
+    `Foldify — ${vision.subjectName}`
   );
   const stlText = exportStl(mesh, vision.subjectName.replace(/\s+/g, "_") || "model");
   const glbBytes = exportGlb(

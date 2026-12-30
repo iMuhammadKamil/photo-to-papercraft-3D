@@ -32,7 +32,7 @@ export function renderSheetSvg(params: RenderSheetParams): string {
 
   // Header
   elements.push(
-    `<text x="${pt(sheetWidthMm - 10)}" y="8" font-family="Helvetica, Arial, sans-serif" font-size="3.2" text-anchor="end" fill="#333">Kami 3D Papercraft Studio</text>`,
+    `<text x="${pt(sheetWidthMm - 10)}" y="8" font-family="Helvetica, Arial, sans-serif" font-size="3.2" text-anchor="end" fill="#333">Foldify — 3D Papercraft</text>`,
     `<text x="10" y="8" font-family="Helvetica, Arial, sans-serif" font-size="4" font-weight="bold" fill="#111">${escapeXml(projectTitle)} — Sheet ${sheet.sheetNumber}/${totalSheets}</text>`,
     `<line x1="10" y1="10.5" x2="${pt(sheetWidthMm - 10)}" y2="10.5" stroke="#999" stroke-width="0.2" />`
   );

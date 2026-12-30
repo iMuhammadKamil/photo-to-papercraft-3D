@@ -260,7 +260,7 @@ export async function POST(request: NextRequest) {
     const targetPartsCount =
       detailLevel === "simple" ? 4 : detailLevel === "detailed" ? 7 : 6;
 
-    const prompt = `You are a master 3D papercraft architect for Kami 3D Papercraft Studio.
+    const prompt = `You are a master 3D papercraft architect for Foldify.
 Analyze the uploaded photo and decompose the subject into ${targetPartsCount} low-poly papercraft geometric modules that can be printed on cardstock, cut, folded, and glued.
 
 Return ONLY valid JSON matching this exact structure:

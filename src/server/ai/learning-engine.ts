@@ -51,7 +51,7 @@ function buildLearningPrompt(analysis: SubjectAnalysis): string {
     )
     .join("\n");
 
-  return `You are the educational learning engine of Kami 3D Papercraft Studio.
+  return `You are the educational learning engine of Foldify.
 The vision engine identified this papercraft subject:
 - subjectName: ${analysis.subjectName}
 - category: ${analysis.subjectCategory}

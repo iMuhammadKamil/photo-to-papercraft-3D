@@ -8,7 +8,7 @@ import { useSession } from "@/components/session/SessionProvider";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { isDemoAccountEmail } from "@/shared/constants/demo-account";
 
-function KamiLogo({ size = 28 }: { size?: number }) {
+function FoldifyLogo({ size = 28 }: { size?: number }) {
   return (
     <span className="inline-flex items-center gap-2.5">
       <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#252525] ring-1 ring-[#252525]/15 dark:bg-[#d0f701]">
@@ -18,7 +18,7 @@ function KamiLogo({ size = 28 }: { size?: number }) {
         </svg>
       </span>
       <span className="text-sm font-extrabold tracking-tight text-[var(--kami-ink)]">
-        Kami <span className="font-semibold text-[var(--kami-muted)]">Studio</span>
+        Foldify
       </span>
     </span>
   );
@@ -107,8 +107,8 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       <header className="sticky top-0 z-40 border-b border-[var(--kami-border)] bg-[color-mix(in_srgb,var(--kami-paper)_92%,transparent)] backdrop-blur no-print">
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
           <div className="flex items-center gap-4">
-            <Link href="/" aria-label="Kami Studio home" className="kami-focus rounded-md">
-              <KamiLogo />
+            <Link href="/" aria-label="Foldify home" className="kami-focus rounded-md">
+              <FoldifyLogo />
             </Link>
             <div className="hidden lg:block">{navContent(() => undefined)}</div>
           </div>
@@ -231,7 +231,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 
       <footer className="border-t border-[var(--kami-border)] py-6 no-print">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 text-xs text-[var(--kami-muted)] sm:flex-row sm:px-6">
-          <p>Kami 3D Papercraft Studio — turn photos into buildable paper art.</p>
+          <p>Foldify — Turn Any Photo Into 3D Papercraft.</p>
           <div className="flex gap-4">
             <Link href="/studio" className="hover:text-[var(--kami-ink)] kami-focus">
               Studio Demo

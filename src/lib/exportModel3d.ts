@@ -65,7 +65,7 @@ export function exportStudioObj(
   hiddenPartIds: Set<string> = new Set()
 ): string {
   const group = buildModelGroup(model, hiddenPartIds);
-  const lines: string[] = [`# Kami 3D Papercraft Studio — ${model.name}`];
+  const lines: string[] = [`# Foldify — ${model.name}`];
   let vertexOffset = 1;
   const v = new THREE.Vector3();
 

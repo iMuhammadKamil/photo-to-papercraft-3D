@@ -22,7 +22,7 @@ export interface BrandedEmailInput {
 }
 
 export function renderBrandedEmail(input: BrandedEmailInput): string {
-  const badge = escapeHtml(input.badge ?? "Kami 3D Papercraft Studio");
+  const badge = escapeHtml(input.badge ?? "Foldify");
   const title = escapeHtml(input.title);
   const paragraphs = input.body
     .split(/\n+/)
@@ -54,7 +54,7 @@ export function renderBrandedEmail(input: BrandedEmailInput): string {
 
   const footer = escapeHtml(
     input.footerNote ??
-      "You received this transactional email from Kami 3D Papercraft Studio."
+      "You received this transactional email from Foldify."
   );
 
   return `<!doctype html>

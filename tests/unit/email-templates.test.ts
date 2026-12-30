@@ -50,7 +50,7 @@ describe("Branded email templates & Resend sender", () => {
     });
     expect(ok).toBe(true);
     const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
-    expect(body.from).toBe("Kami Studio <onboarding@resend.dev>");
+    expect(body.from).toBe("Foldify <onboarding@resend.dev>");
     expect(body.html).toContain("#d0f701");
     expect(body.text).toBe("Your model is ready.");
 

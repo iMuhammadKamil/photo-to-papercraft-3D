@@ -73,7 +73,7 @@ export interface VisionEngineResult {
   totalTokens: number;
 }
 
-const VISION_SYSTEM_PROMPT = `You are the vision engine of Kami 3D Papercraft Studio, a system that converts photos into low-poly papercraft models.
+const VISION_SYSTEM_PROMPT = `You are the vision engine of Foldify, a system that converts photos into low-poly 3D papercraft models.
 Analyze the attached photograph and respond ONLY with JSON matching this schema:
 {
   "subjectName": string — concise real-world subject name (e.g. "Pembroke Welsh Corgi"),

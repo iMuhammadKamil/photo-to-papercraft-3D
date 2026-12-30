@@ -93,8 +93,8 @@ export default function NewGenerationPage() {
     <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
       <h1 className="text-2xl font-extrabold tracking-tight">New generation</h1>
       <p className="mt-1 text-sm text-[var(--kami-muted)]">
-        Upload a clear photo of a single subject. Kami handles the rest — analysis, 3D sculpting and
-        papercraft sheets.
+        Upload a clear photo of a single subject. Foldify handles the rest — analysis, 3D sculpting
+        and papercraft sheets.
       </p>
 
       {guestEmpty && (
