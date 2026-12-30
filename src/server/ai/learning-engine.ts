@@ -6,7 +6,16 @@ import {
   classifyHttpFailure,
 } from "@/server/ai/ai-gateway";
 import type { SubjectAnalysis } from "@/server/ai/vision-engine";
-import { GEMINI_MODEL, nextGeminiFallbackModel } from "@/server/ai/gemini-model";
+import {
+  GEMINI_MODEL,
+  isRetryableGeminiStatus,
+  nextGeminiFallbackModel,
+} from "@/server/ai/gemini-model";
+import {
+  extractGeminiResponseText,
+  parseGeminiJsonObject,
+  type GeminiGenerateResponse,
+} from "@/server/ai/gemini-json";
 
 /**
  * Phase 4 Learning Engine (Master Plan §5.4):
@@ -20,19 +29,22 @@ import { GEMINI_MODEL, nextGeminiFallbackModel } from "@/server/ai/gemini-model"
 const GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
 
 export const partEducationalContentSchema = z.object({
-  partCode: z.string().min(1).max(8),
-  name: z.string().min(1).max(60),
-  description: z.string().min(1).max(500),
-  functionText: z.string().min(1).max(500),
-  materialText: z.string().min(1).max(500),
-  connectionsSummary: z.string().min(1).max(500),
+  partCode: z.string().trim().min(1).max(8).transform((s) => s.toUpperCase()),
+  name: z.string().trim().min(1).transform((s) => s.slice(0, 60)),
+  description: z.string().trim().min(1).transform((s) => s.slice(0, 500)),
+  functionText: z.string().trim().min(1).transform((s) => s.slice(0, 500)),
+  materialText: z.string().trim().min(1).transform((s) => s.slice(0, 500)),
+  connectionsSummary: z.string().trim().min(1).transform((s) => s.slice(0, 500)),
   educationalFacts: z
-    .union([z.string().min(1), z.array(z.string().min(1)).min(1).transform((a) => a.join(" "))])
+    .union([
+      z.string().trim().min(1),
+      z.array(z.string().trim().min(1)).min(1).transform((a) => a.join(" ")),
+    ])
     .transform((s) => s.slice(0, 800)),
 });
 
 export const educationalContentSchema = z.object({
-  educationalOverview: z.string().min(1).max(1500),
+  educationalOverview: z.string().trim().min(1).transform((s) => s.slice(0, 1500)),
   parts: z.array(partEducationalContentSchema).min(1).max(12),
 });
 
@@ -74,17 +86,6 @@ Respond ONLY with JSON matching this schema:
 Rules: keep every fact truthful and generic to the species/type — never invent statistics you are unsure of; cover every listed partCode exactly once; plain UTF-8 text only.`;
 }
 
-interface GeminiResponse {
-  candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-  usageMetadata?: { totalTokenCount?: number };
-  error?: { message?: string };
-}
-
-function extractJsonObject(raw: string): unknown {
-  const trimmed = raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/i, "");
-  return JSON.parse(trimmed);
-}
-
 export interface GenerateEducationalContentParams {
   analysis: SubjectAnalysis;
   apiKey: string;
@@ -99,6 +100,7 @@ export async function generateEducationalContent(
 ): Promise<LearningEngineResult> {
   const fetchImpl = params.fetchImpl ?? fetch;
   const model = params.model ?? GEMINI_MODEL;
+  const fallbackModel = nextGeminiFallbackModel(model);
 
   const response = await fetchImpl(
     `${GEMINI_API_BASE}/${encodeURIComponent(model)}:generateContent`,
@@ -113,19 +115,16 @@ export async function generateEducationalContent(
         contents: [{ parts: [{ text: buildLearningPrompt(params.analysis) }] }],
         generationConfig: {
           responseMimeType: "application/json",
-          temperature: 0.4,
-          maxOutputTokens: 4096,
+          temperature: 0.3,
+          maxOutputTokens: 8192,
         },
       }),
     }
   );
 
   if (!response.ok) {
-    if (response.status === 503) {
-      const nextModel = nextGeminiFallbackModel(model);
-      if (nextModel) {
-        return generateEducationalContent({ ...params, model: nextModel });
-      }
+    if (isRetryableGeminiStatus(response.status) && fallbackModel) {
+      return generateEducationalContent({ ...params, model: fallbackModel });
     }
     const detail = await response.text().catch(() => "");
     const classification = classifyHttpFailure(response.status);
@@ -140,23 +139,32 @@ export async function generateEducationalContent(
     });
   }
 
-  const payload = (await response.json()) as GeminiResponse;
+  const payload = (await response.json()) as GeminiGenerateResponse;
   if (payload.error) {
+    if (fallbackModel) {
+      return generateEducationalContent({ ...params, model: fallbackModel });
+    }
     throw new ProviderTransientError(
       `Gemini learning returned an error payload: ${payload.error.message ?? "unknown"}`
     );
   }
 
-  const text = payload.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+  const text = extractGeminiResponseText(payload);
   let parsed: unknown;
   try {
-    parsed = extractJsonObject(text);
+    parsed = parseGeminiJsonObject(text);
   } catch {
+    if (fallbackModel) {
+      return generateEducationalContent({ ...params, model: fallbackModel });
+    }
     throw new ProviderTransientError("Gemini learning returned unparseable JSON.");
   }
 
   const validated = educationalContentSchema.safeParse(parsed);
   if (!validated.success) {
+    if (fallbackModel) {
+      return generateEducationalContent({ ...params, model: fallbackModel });
+    }
     throw new ProviderTransientError(
       `Gemini learning content failed schema validation: ${validated.error.issues
         .slice(0, 3)
@@ -166,11 +174,14 @@ export async function generateEducationalContent(
   }
 
   // The learning engine must cover every analyzed part exactly once.
-  const analyzedCodes = new Set(params.analysis.parts.map((p) => p.partCode));
+  const analyzedCodes = new Set(params.analysis.parts.map((p) => p.partCode.toUpperCase()));
   const contentCodes = validated.data.parts.map((p) => p.partCode);
   const missing = [...analyzedCodes].filter((c) => !contentCodes.includes(c));
   const extra = contentCodes.filter((c) => !analyzedCodes.has(c));
   if (missing.length > 0 || extra.length > 0) {
+    if (fallbackModel) {
+      return generateEducationalContent({ ...params, model: fallbackModel });
+    }
     throw new ProviderTransientError(
       `Gemini learning content does not match analyzed parts (missing: ${missing.join(", ") || "none"}; extra: ${extra.join(", ") || "none"}).`
     );

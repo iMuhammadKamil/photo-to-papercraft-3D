@@ -1,6 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { UPLOAD_CONSTRAINTS } from "@/server/config/constants";
-import { GEMINI_MODEL, nextGeminiFallbackModel } from "@/server/ai/gemini-model";
+import {
+  GEMINI_MODEL,
+  isRetryableGeminiStatus,
+  nextGeminiFallbackModel,
+} from "@/server/ai/gemini-model";
+import {
+  extractGeminiResponseText,
+  parseGeminiJsonObject,
+  type GeminiGenerateResponse,
+} from "@/server/ai/gemini-json";
 import { RateLimitError, ValidationError } from "@/server/http/errors";
 import { readBodyWithCap } from "@/server/http/read-body-with-cap";
 import { getClientIp } from "@/server/http/request-utils";
@@ -312,7 +321,7 @@ Keep dimensions between 0.22 and 1.5 so the modular parts fit together proportio
     try {
       let currentModel: string | null = GEMINI_MODEL;
       geminiRes = await callGemini(currentModel);
-      while (geminiRes.status === 503) {
+      while (isRetryableGeminiStatus(geminiRes.status)) {
         currentModel = nextGeminiFallbackModel(currentModel);
         if (!currentModel) break;
         geminiRes = await callGemini(currentModel);
@@ -331,9 +340,7 @@ Keep dimensions between 0.22 and 1.5 so the modular parts fit together proportio
       );
     }
 
-    let geminiJson: {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
+    let geminiJson: GeminiGenerateResponse;
 
     try {
       geminiJson = await geminiRes.json();
@@ -344,12 +351,12 @@ Keep dimensions between 0.22 and 1.5 so the modular parts fit together proportio
       );
     }
 
-    const textOutput = geminiJson.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+    const textOutput = extractGeminiResponseText(geminiJson);
 
     let parsed: Record<string, unknown>;
 
     try {
-      parsed = JSON.parse(textOutput);
+      parsed = parseGeminiJsonObject(textOutput) as Record<string, unknown>;
     } catch {
       return NextResponse.json(
         { error: "Image analysis provider returned an unreadable result." },

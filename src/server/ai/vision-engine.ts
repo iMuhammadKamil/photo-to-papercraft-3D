@@ -5,7 +5,16 @@ import {
   ProviderTransientError,
 } from "@/server/ai/ai-gateway";
 import { classifyHttpFailure } from "@/server/ai/ai-gateway";
-import { GEMINI_MODEL, nextGeminiFallbackModel } from "@/server/ai/gemini-model";
+import {
+  GEMINI_MODEL,
+  isRetryableGeminiStatus,
+  nextGeminiFallbackModel,
+} from "@/server/ai/gemini-model";
+import {
+  extractGeminiResponseText,
+  parseGeminiJsonObject,
+  type GeminiGenerateResponse,
+} from "@/server/ai/gemini-json";
 
 /**
  * Phase 4 Vision Engine (Master Plan §5.1, §13.1):
@@ -92,17 +101,6 @@ Analyze the attached photograph and respond ONLY with JSON matching this schema:
 }
 Rules: prefer 4-8 parts for simple subjects and up to 12 for complex ones; parts must roughly tile the whole subject with body as part A; never invent text, brands, or people's identities.`;
 
-interface GeminiResponse {
-  candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-  usageMetadata?: { totalTokenCount?: number };
-  error?: { code?: number; message?: string; status?: string };
-}
-
-function extractJsonObject(raw: string): unknown {
-  const trimmed = raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/i, "");
-  return JSON.parse(trimmed);
-}
-
 export interface AnalyzeImageParams {
   imageBase64: string;
   mimeType: string;
@@ -119,6 +117,7 @@ export async function analyzeImageWithGemini(
 ): Promise<VisionEngineResult> {
   const fetchImpl = params.fetchImpl ?? fetch;
   const model = params.model ?? GEMINI_MODEL;
+  const fallbackModel = nextGeminiFallbackModel(model);
   const targetParts =
     params.qualityLevel === "SIMPLE" ? 4 : params.qualityLevel === "DETAILED" ? 10 : 7;
 
@@ -146,18 +145,15 @@ export async function analyzeImageWithGemini(
         generationConfig: {
           responseMimeType: "application/json",
           temperature: 0.3,
-          maxOutputTokens: 4096,
+          maxOutputTokens: 8192,
         },
       }),
     }
   );
 
   if (!response.ok) {
-    if (response.status === 503) {
-      const nextModel = nextGeminiFallbackModel(model);
-      if (nextModel) {
-        return analyzeImageWithGemini({ ...params, model: nextModel });
-      }
+    if (isRetryableGeminiStatus(response.status) && fallbackModel) {
+      return analyzeImageWithGemini({ ...params, model: fallbackModel });
     }
     const detail = await response.text().catch(() => "");
     const classification = classifyHttpFailure(response.status);
@@ -172,19 +168,24 @@ export async function analyzeImageWithGemini(
     });
   }
 
-  const payload = (await response.json()) as GeminiResponse;
+  const payload = (await response.json()) as GeminiGenerateResponse;
   if (payload.error) {
-    // HTTP 200 with an error body — treat as provider-side problem (transient).
+    if (fallbackModel) {
+      return analyzeImageWithGemini({ ...params, model: fallbackModel });
+    }
     throw new ProviderTransientError(
       `Gemini vision returned an error payload: ${payload.error.message ?? "unknown"}`
     );
   }
 
-  const text = payload.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+  const text = extractGeminiResponseText(payload);
   let parsed: unknown;
   try {
-    parsed = extractJsonObject(text);
+    parsed = parseGeminiJsonObject(text);
   } catch {
+    if (fallbackModel) {
+      return analyzeImageWithGemini({ ...params, model: fallbackModel });
+    }
     throw new ProviderTransientError(
       "Gemini vision returned unparseable JSON; retrying may produce valid output."
     );
@@ -192,8 +193,9 @@ export async function analyzeImageWithGemini(
 
   const validated = subjectAnalysisSchema.safeParse(parsed);
   if (!validated.success) {
-    // Structurally invalid analysis: the caller may retry (transient), since
-    // temperature-based regeneration usually fixes schema drift.
+    if (fallbackModel) {
+      return analyzeImageWithGemini({ ...params, model: fallbackModel });
+    }
     throw new ProviderTransientError(
       `Gemini vision analysis failed schema validation: ${validated.error.issues
         .slice(0, 3)
