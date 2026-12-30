@@ -162,26 +162,40 @@ function ModelScene({
           material.color = new THREE.Color(part.colorHex);
         }
         material.side = THREE.DoubleSide;
+        material.roughness = 0.78;
+        material.metalness = 0.04;
+        material.flatShading = true;
         if ("emissive" in material) {
           if (code === selectedPart) {
-            material.emissive = new THREE.Color("#ffffff");
-            material.emissiveIntensity = 0.28;
+            material.emissive = new THREE.Color("#d0f701");
+            material.emissiveIntensity = 0.22;
           } else if (connectedCodes.has(code)) {
-            material.emissive = new THREE.Color("#2b5b84");
-            material.emissiveIntensity = 0.2;
+            material.emissive = new THREE.Color("#929292");
+            material.emissiveIntensity = 0.16;
           } else {
             material.emissiveIntensity = 0;
           }
         }
+        material.needsUpdate = true;
       });
     }
   }, [partNodes, partByCode, selectedPart, connectedCodes]);
 
+  const modelCenter = useMemo(() => {
+    const box = new THREE.Box3();
+    for (const node of partNodes.values()) box.expandByObject(node);
+    if (box.isEmpty()) return new THREE.Vector3(0, 0.8, 0);
+    return box.getCenter(new THREE.Vector3());
+  }, [partNodes]);
+
   return (
     <>
-      <ambientLight intensity={0.85} />
-      <directionalLight position={[6, 9, 7]} intensity={1.1} />
-      <directionalLight position={[-7, 4, -6]} intensity={0.4} />
+      <color attach="background" args={["#f5f5f5"]} />
+      <hemisphereLight args={["#ffffff", "#dcdcdc", 1.15]} />
+      <ambientLight intensity={0.45} />
+      <directionalLight position={[5, 8, 6]} intensity={1.35} />
+      <directionalLight position={[-6, 5, -5]} intensity={0.65} />
+      <gridHelper args={[6, 12, "#929292", "#dedede"]} position={[0, -0.005, 0]} />
 
       {/* Remaining non-part scene content (materials, group wrappers) */}
       {gltf.scene.children.length > 0 && (
@@ -276,8 +290,8 @@ function ModelScene({
         makeDefault
         enableDamping
         minDistance={1.5}
-        maxDistance={40}
-        target={[0, 0.6, 0]}
+        maxDistance={18}
+        target={[modelCenter.x, modelCenter.y, modelCenter.z]}
       />
     </>
   );
@@ -505,7 +519,7 @@ export function ArtifactWorkbench({ jobId }: { jobId: string }) {
         <div className="kami-card relative h-[55dvh] overflow-hidden lg:h-[62dvh]">
           {glbUrl ? (
             <Canvas
-              camera={{ position: [5, 4, 6], fov: 42 }}
+              camera={{ position: [2.6, 2.0, 3.2], fov: 40 }}
               dpr={[1, 2]}
               onPointerMissed={() => setSelectedPart(null)}
             >

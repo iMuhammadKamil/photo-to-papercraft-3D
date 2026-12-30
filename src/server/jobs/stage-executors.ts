@@ -14,7 +14,12 @@ import {
   getImageTo3DAdapter,
   IMAGE_TO_3D_CONSTANTS,
 } from "@/server/ai/image-to-3d-service";
+import { synthesizeVision3DGlb } from "@/server/ai/vision-3d-synthesizer";
 import { getServerEnv } from "@/server/config/env";
+import {
+  computeBoundingBox,
+  triangleCount,
+} from "@/server/engine3d/mesh/mesh";
 import {
   normalizeCheckpointJson,
   recordProviderUsageInJob,
@@ -363,6 +368,46 @@ async function executeModel3DGenerating(
   const pollMaxWaitMs = deps.pollMaxWaitMs ?? EXECUTOR_DEFAULTS.pollMaxWaitMs;
 
   const providers = await resolveProviderChain("IMAGE_TO_3D", { db });
+  const visionForLocal = ctx.checkpoint.stages.IMAGE_ANALYZING as
+    | VisionCheckpoint
+    | undefined;
+
+  // Free built-in local provider: synthesize a clean, grounded multi-part 3D
+  // papercraft model directly from Gemini Vision's part decomposition (A..L).
+  if (
+    providers[0]?.providerKey.startsWith("local") &&
+    visionForLocal &&
+    Array.isArray(visionForLocal.parts) &&
+    visionForLocal.parts.length > 0
+  ) {
+    const primaryLocal = providers[0];
+    const { glb, faceCount } = synthesizeVision3DGlb(visionForLocal);
+    const stored = await storage.putPrivateObject({
+      key: generatedKey(ctx.job, "model.glb"),
+      body: glb,
+      contentType: "model/gltf-binary",
+    });
+    void recordProviderHealth(primaryLocal.configId, "healthy").catch(() => undefined);
+    return {
+      checkpointData: {
+        providerKey: primaryLocal.providerKey,
+        providerTaskId: `vision-synth:${ctx.job.id}`,
+        glbKey: stored.key,
+        glbSizeBytes: stored.sizeBytes,
+        faceCount,
+        creditsConsumed: 0,
+      },
+      providerUsed: primaryLocal.providerKey,
+      usage: {
+        engineType: "IMAGE_TO_3D",
+        providerName: primaryLocal.providerKey,
+        isBackupFailover: primaryLocal.isBackup,
+        unitsConsumed: 0,
+        succeeded: true,
+      },
+    };
+  }
+
   const previous = (ctx.checkpoint.stages.MODEL_3D_GENERATING ?? {}) as {
     providerKey?: string;
     providerTaskId?: string;
@@ -568,32 +613,78 @@ async function executeGeometryProcessing(
 
   const storage = resolveStorage(deps);
   const glbObject = await storage.getPrivateObject(stage4.glbKey);
-  const { mesh } = parseGlb(glbObject.body);
+  const { mesh, nodes } = parseGlb(glbObject.body);
 
-  const segmentation = segmentMeshIntoParts(mesh, { palette: vision.palette });
+  // If the GLB already contains clean per-part nodes matching Gemini's part codes
+  // (e.g. from Vision-Guided 3D synthesis), preserve those exact low-poly modules
+  // rather than slicing them with generic k-means segmentation.
+  const visionByCode = new Map(vision.parts.map((vp) => [vp.partCode, vp]));
+  const matchingNodeEntries = [...nodes.entries()].filter(
+    ([nodeName, triIndices]) => visionByCode.has(nodeName) && triIndices.length > 0
+  );
 
-  // Map segmented parts onto the vision part vocabulary by normalized centroid.
-  const modelSize = {
-    x: segmentation.modelBoundingBox.size.x || 1,
-    y: segmentation.modelBoundingBox.size.y || 1,
-    z: segmentation.modelBoundingBox.size.z || 1,
-  };
+  let segmentation: ReturnType<typeof segmentMeshIntoParts>;
   const partNames = new Map<string, string>();
-  for (const part of segmentation.parts) {
-    const centroid = part.boundingBox.center;
-    let best: { code: string; distance: number } | null = null;
-    for (const vp of vision.parts) {
-      const vx = vp.approximatePosition.x * modelSize.x;
-      const vy = (vp.approximatePosition.y + 0.5) * modelSize.y;
-      const vz = vp.approximatePosition.z * modelSize.z;
-      const distance = Math.hypot(centroid.x - vx, centroid.y - vy, centroid.z - vz);
-      if (!best || distance < best.distance) best = { code: vp.partCode, distance };
-    }
-    const visionPart = vision.parts.find((v) => v.partCode === best?.code);
-    if (visionPart) {
-      partNames.set(part.partCode, visionPart.name);
-      part.colorHex = visionPart.colorHex;
-      part.accentColorHex = visionPart.accentColorHex;
+
+  if (matchingNodeEntries.length >= 2) {
+    const modelBoundingBox = computeBoundingBox(mesh);
+    const mc = modelBoundingBox.center;
+    const parts = matchingNodeEntries.map(([code, triIndices]) => {
+      const vp = visionByCode.get(code)!;
+      const { mesh: subMesh } = extractSubMesh(mesh, triIndices);
+      const boundingBox = computeBoundingBox(subMesh);
+      const dx = boundingBox.center.x - mc.x;
+      const dy = boundingBox.center.y - mc.y + 0.15;
+      const dz = boundingBox.center.z - mc.z;
+      const len = Math.hypot(dx, dy, dz) || 1;
+      partNames.set(code, vp.name);
+      return {
+        partCode: code,
+        name: vp.name,
+        colorHex: vp.colorHex,
+        accentColorHex: vp.accentColorHex,
+        mesh: subMesh,
+        polygonCount: triangleCount(subMesh),
+        boundingBox,
+        assembledTransform: {
+          position: { x: 0, y: 0, z: 0 },
+          rotationEuler: [0, 0, 0] as [number, number, number],
+        },
+        explodeVector: { x: dx / len, y: dy / len, z: dz / len },
+        originalCentroid: boundingBox.center,
+      };
+    });
+    segmentation = {
+      parts,
+      totalTriangles: triangleCount(mesh),
+      modelBoundingBox,
+      componentCount: parts.length,
+    };
+  } else {
+    segmentation = segmentMeshIntoParts(mesh, { palette: vision.palette });
+
+    // Map segmented parts onto the vision part vocabulary by normalized centroid.
+    const modelSize = {
+      x: segmentation.modelBoundingBox.size.x || 1,
+      y: segmentation.modelBoundingBox.size.y || 1,
+      z: segmentation.modelBoundingBox.size.z || 1,
+    };
+    for (const part of segmentation.parts) {
+      const centroid = part.boundingBox.center;
+      let best: { code: string; distance: number } | null = null;
+      for (const vp of vision.parts) {
+        const vx = vp.approximatePosition.x * modelSize.x;
+        const vy = (vp.approximatePosition.y + 0.5) * modelSize.y;
+        const vz = vp.approximatePosition.z * modelSize.z;
+        const distance = Math.hypot(centroid.x - vx, centroid.y - vy, centroid.z - vz);
+        if (!best || distance < best.distance) best = { code: vp.partCode, distance };
+      }
+      const visionPart = vision.parts.find((v) => v.partCode === best?.code);
+      if (visionPart) {
+        partNames.set(part.partCode, visionPart.name);
+        part.colorHex = visionPart.colorHex;
+        part.accentColorHex = visionPart.accentColorHex;
+      }
     }
   }
 
