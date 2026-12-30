@@ -7,6 +7,8 @@ import {
 } from "@/server/ai/ai-gateway";
 import type { SubjectAnalysis } from "@/server/ai/vision-engine";
 import {
+  buildAttemptSignal,
+  GEMINI_ATTEMPT_TIMEOUT_MS,
   GEMINI_MODEL,
   isRetryableGeminiStatus,
   nextGeminiFallbackModel,
@@ -102,25 +104,38 @@ export async function generateEducationalContent(
   const model = params.model ?? GEMINI_MODEL;
   const fallbackModel = nextGeminiFallbackModel(model);
 
-  const response = await fetchImpl(
-    `${GEMINI_API_BASE}/${encodeURIComponent(model)}:generateContent`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": params.apiKey,
-      },
-      signal: params.abortSignal,
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: buildLearningPrompt(params.analysis) }] }],
-        generationConfig: {
-          responseMimeType: "application/json",
-          temperature: 0.3,
-          maxOutputTokens: 8192,
+  let response: Response;
+  try {
+    response = await fetchImpl(
+      `${GEMINI_API_BASE}/${encodeURIComponent(model)}:generateContent`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": params.apiKey,
         },
-      }),
+        signal: buildAttemptSignal(
+          params.timeoutMs ?? GEMINI_ATTEMPT_TIMEOUT_MS,
+          params.abortSignal
+        ),
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: buildLearningPrompt(params.analysis) }] }],
+          generationConfig: {
+            responseMimeType: "application/json",
+            temperature: 0.3,
+            maxOutputTokens: 8192,
+          },
+        }),
+      }
+    );
+  } catch (err) {
+    if (!params.abortSignal?.aborted && fallbackModel) {
+      return generateEducationalContent({ ...params, model: fallbackModel });
     }
-  );
+    throw new ProviderTransientError(
+      `Gemini learning request failed or timed out: ${err instanceof Error ? err.message : "network error"}`
+    );
+  }
 
   if (!response.ok) {
     if (isRetryableGeminiStatus(response.status) && fallbackModel) {

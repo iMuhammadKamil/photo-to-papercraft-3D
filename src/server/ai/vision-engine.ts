@@ -6,6 +6,8 @@ import {
 } from "@/server/ai/ai-gateway";
 import { classifyHttpFailure } from "@/server/ai/ai-gateway";
 import {
+  buildAttemptSignal,
+  GEMINI_ATTEMPT_TIMEOUT_MS,
   GEMINI_MODEL,
   isRetryableGeminiStatus,
   nextGeminiFallbackModel,
@@ -121,35 +123,48 @@ export async function analyzeImageWithGemini(
   const targetParts =
     params.qualityLevel === "SIMPLE" ? 4 : params.qualityLevel === "DETAILED" ? 10 : 7;
 
-  const response = await fetchImpl(
-    `${GEMINI_API_BASE}/${encodeURIComponent(model)}:generateContent`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": params.apiKey,
-      },
-      signal: params.abortSignal,
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: `Target module count for this quality level: about ${targetParts} parts.` }],
+  let response: Response;
+  try {
+    response = await fetchImpl(
+      `${GEMINI_API_BASE}/${encodeURIComponent(model)}:generateContent`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": params.apiKey,
         },
-        contents: [
-          {
-            parts: [
-              { text: VISION_SYSTEM_PROMPT },
-              { inline_data: { mime_type: params.mimeType, data: params.imageBase64 } },
-            ],
+        signal: buildAttemptSignal(
+          params.timeoutMs ?? GEMINI_ATTEMPT_TIMEOUT_MS,
+          params.abortSignal
+        ),
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [{ text: `Target module count for this quality level: about ${targetParts} parts.` }],
           },
-        ],
-        generationConfig: {
-          responseMimeType: "application/json",
-          temperature: 0.3,
-          maxOutputTokens: 8192,
-        },
-      }),
+          contents: [
+            {
+              parts: [
+                { text: VISION_SYSTEM_PROMPT },
+                { inline_data: { mime_type: params.mimeType, data: params.imageBase64 } },
+              ],
+            },
+          ],
+          generationConfig: {
+            responseMimeType: "application/json",
+            temperature: 0.3,
+            maxOutputTokens: 8192,
+          },
+        }),
+      }
+    );
+  } catch (err) {
+    if (!params.abortSignal?.aborted && fallbackModel) {
+      return analyzeImageWithGemini({ ...params, model: fallbackModel });
     }
-  );
+    throw new ProviderTransientError(
+      `Gemini vision request failed or timed out: ${err instanceof Error ? err.message : "network error"}`
+    );
+  }
 
   if (!response.ok) {
     if (isRetryableGeminiStatus(response.status) && fallbackModel) {
