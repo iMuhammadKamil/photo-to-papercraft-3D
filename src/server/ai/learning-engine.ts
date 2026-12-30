@@ -6,7 +6,7 @@ import {
   classifyHttpFailure,
 } from "@/server/ai/ai-gateway";
 import type { SubjectAnalysis } from "@/server/ai/vision-engine";
-import { GEMINI_FALLBACK_MODEL, GEMINI_MODEL } from "@/server/ai/gemini-model";
+import { GEMINI_MODEL, nextGeminiFallbackModel } from "@/server/ai/gemini-model";
 
 /**
  * Phase 4 Learning Engine (Master Plan §5.4):
@@ -121,8 +121,11 @@ export async function generateEducationalContent(
   );
 
   if (!response.ok) {
-    if (response.status === 503 && model !== GEMINI_FALLBACK_MODEL) {
-      return generateEducationalContent({ ...params, model: GEMINI_FALLBACK_MODEL });
+    if (response.status === 503) {
+      const nextModel = nextGeminiFallbackModel(model);
+      if (nextModel) {
+        return generateEducationalContent({ ...params, model: nextModel });
+      }
     }
     const detail = await response.text().catch(() => "");
     const classification = classifyHttpFailure(response.status);

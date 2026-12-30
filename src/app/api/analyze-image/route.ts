@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { UPLOAD_CONSTRAINTS } from "@/server/config/constants";
-import { GEMINI_FALLBACK_MODEL, GEMINI_MODEL } from "@/server/ai/gemini-model";
+import { GEMINI_MODEL, nextGeminiFallbackModel } from "@/server/ai/gemini-model";
 import { RateLimitError, ValidationError } from "@/server/http/errors";
 import { readBodyWithCap } from "@/server/http/read-body-with-cap";
 import { getClientIp } from "@/server/http/request-utils";
@@ -310,9 +310,12 @@ Keep dimensions between 0.22 and 1.5 so the modular parts fit together proportio
       );
 
     try {
-      geminiRes = await callGemini(GEMINI_MODEL);
-      if (geminiRes.status === 503 && GEMINI_MODEL !== GEMINI_FALLBACK_MODEL) {
-        geminiRes = await callGemini(GEMINI_FALLBACK_MODEL);
+      let currentModel: string | null = GEMINI_MODEL;
+      geminiRes = await callGemini(currentModel);
+      while (geminiRes.status === 503) {
+        currentModel = nextGeminiFallbackModel(currentModel);
+        if (!currentModel) break;
+        geminiRes = await callGemini(currentModel);
       }
     } catch {
       return NextResponse.json(

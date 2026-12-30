@@ -191,7 +191,7 @@ export default function DashboardPage() {
 
       {/* Usage cards */}
       {quota && (
-        <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
           <Card>
             <h2 className="text-xs font-bold uppercase tracking-wide text-[var(--kami-muted)]">
               Generations this month
@@ -267,54 +267,54 @@ export default function DashboardPage() {
             />
           </div>
         ) : (
-          <ul className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <ul className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {projects.map((project) => (
-              <li key={project.id} className="kami-card flex flex-col p-4">
+              <li key={project.id} className="kami-card kami-card-interactive flex flex-col p-5">
                 <div className="flex items-start justify-between gap-2">
                   <span
                     aria-hidden="true"
                     className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[color-mix(in_srgb,var(--kami-indigo)_14%,transparent)] text-[var(--kami-indigo-text)]"
                   >
-                    <Boxes size={20} />
+                    <Boxes size={20} strokeWidth={1.75} />
                   </span>
                   <button
                     onClick={() => setDeleteTarget(project)}
                     aria-label={`Delete project ${project.title}`}
                     title="Delete project"
-                    className="rounded-lg p-1.5 text-[var(--kami-muted)] hover:bg-[var(--kami-surface-2)] hover:text-[var(--kami-danger)] kami-focus"
+                    className="rounded-lg p-1.5 text-[var(--kami-muted)] transition-colors duration-150 hover:bg-[var(--kami-surface-2)] hover:text-[var(--kami-danger)] kami-focus"
                   >
-                    <Trash2 size={15} aria-hidden="true" />
+                    <Trash2 size={16} strokeWidth={1.75} aria-hidden="true" />
                   </button>
                 </div>
-                <h3 className="mt-3 truncate text-sm font-bold" title={project.title}>
+                <h3 className="mt-4 truncate text-base font-bold tracking-tight" title={project.title}>
                   {project.title}
                 </h3>
-                <p className="mt-1 line-clamp-2 flex-1 text-xs text-[var(--kami-muted)]">
+                <p className="mt-1 line-clamp-2 flex-1 text-xs leading-relaxed text-[var(--kami-muted)]">
                   {project.subjectSummary || "Papercraft generation"}
                 </p>
-                <dl className="mt-3 grid grid-cols-3 gap-1 text-center text-[11px] text-[var(--kami-muted)]">
+                <dl className="mt-4 grid grid-cols-3 gap-2 text-left text-[11px] text-[var(--kami-muted)]">
                   <div>
-                    <dt className="font-semibold">{project.partsCount}</dt>
+                    <dt className="font-bold text-[var(--kami-ink)]">{project.partsCount}</dt>
                     <dd>parts</dd>
                   </div>
                   <div>
-                    <dt className="font-semibold">{project.polygonCount.toLocaleString()}</dt>
+                    <dt className="font-bold text-[var(--kami-ink)]">{project.polygonCount.toLocaleString()}</dt>
                     <dd>polys</dd>
                   </div>
                   <div>
-                    <dt className="font-semibold">{project.totalSheets}</dt>
+                    <dt className="font-bold text-[var(--kami-ink)]">{project.totalSheets}</dt>
                     <dd>sheets</dd>
                   </div>
                 </dl>
-                <div className="mt-3 flex items-center justify-between border-t border-[var(--kami-border)] pt-3">
+                <div className="mt-4 flex items-center justify-between border-t border-[var(--kami-border)] pt-3">
                   <span className="text-[11px] text-[var(--kami-muted)]">
                     {formatDate(project.createdAt)}
                   </span>
                   <Link
                     href={`/dashboard/generations/${project.generationJobId}`}
-                    className="inline-flex items-center gap-1 text-xs font-bold text-[var(--kami-accent-text)] hover:underline kami-focus"
+                    className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--kami-accent-text)] hover:underline kami-focus"
                   >
-                    <FolderOpen size={13} aria-hidden="true" />
+                    <FolderOpen size={14} strokeWidth={1.75} aria-hidden="true" />
                     Open workbench
                   </Link>
                 </div>
@@ -336,9 +336,9 @@ export default function DashboardPage() {
             Nothing yet — activity and generation results will appear here.
           </p>
         ) : (
-          <ul className="mt-3 space-y-2">
+          <ul className="mt-4 divide-y divide-[var(--kami-border)] border-y border-[var(--kami-border)]">
             {notifications.items.map((item) => (
-              <li key={item.id} className="kami-card flex items-center justify-between gap-3 px-4 py-3">
+              <li key={item.id} className="flex items-center justify-between gap-4 py-3.5">
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold">
                     {!item.readAt && (
@@ -353,7 +353,7 @@ export default function DashboardPage() {
                   {!item.readAt && (
                     <button
                       onClick={() => markNotificationRead(item.id)}
-                      className="rounded-md px-2 py-1 text-[11px] font-bold text-[var(--kami-indigo-text)] hover:bg-[var(--kami-surface-2)] kami-focus"
+                      className="rounded-md px-2 py-1 text-[11px] font-bold text-[var(--kami-indigo-text)] transition-colors duration-150 hover:bg-[var(--kami-surface-2)] kami-focus"
                     >
                       Mark read
                     </button>

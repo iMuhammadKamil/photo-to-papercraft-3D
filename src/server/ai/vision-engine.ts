@@ -5,7 +5,7 @@ import {
   ProviderTransientError,
 } from "@/server/ai/ai-gateway";
 import { classifyHttpFailure } from "@/server/ai/ai-gateway";
-import { GEMINI_FALLBACK_MODEL, GEMINI_MODEL } from "@/server/ai/gemini-model";
+import { GEMINI_MODEL, nextGeminiFallbackModel } from "@/server/ai/gemini-model";
 
 /**
  * Phase 4 Vision Engine (Master Plan §5.1, §13.1):
@@ -153,8 +153,11 @@ export async function analyzeImageWithGemini(
   );
 
   if (!response.ok) {
-    if (response.status === 503 && model !== GEMINI_FALLBACK_MODEL) {
-      return analyzeImageWithGemini({ ...params, model: GEMINI_FALLBACK_MODEL });
+    if (response.status === 503) {
+      const nextModel = nextGeminiFallbackModel(model);
+      if (nextModel) {
+        return analyzeImageWithGemini({ ...params, model: nextModel });
+      }
     }
     const detail = await response.text().catch(() => "");
     const classification = classifyHttpFailure(response.status);

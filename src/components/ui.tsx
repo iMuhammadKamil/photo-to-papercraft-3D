@@ -9,13 +9,13 @@ type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 
 const BUTTON_STYLES: Record<ButtonVariant, string> = {
   primary:
-    "bg-[var(--kami-accent-surface)] text-[var(--kami-accent-ink)] border border-[#252525]/15 hover:brightness-95 active:scale-[0.99] shadow-xs",
+    "bg-[var(--kami-accent-surface)] text-[var(--kami-accent-ink)] border border-[#252525]/15 hover:brightness-95 active:scale-[0.98] shadow-xs",
   secondary:
-    "bg-[var(--kami-surface-2)] text-[var(--kami-ink)] border border-[var(--kami-border)] hover:bg-[var(--kami-surface-3)]",
+    "bg-[var(--kami-surface-2)] text-[var(--kami-ink)] border border-[var(--kami-border)] hover:bg-[var(--kami-surface-3)] active:scale-[0.98]",
   ghost:
-    "bg-transparent text-[var(--kami-muted)] hover:text-[var(--kami-ink)] hover:bg-[var(--kami-surface-2)]",
+    "bg-transparent text-[var(--kami-muted)] hover:text-[var(--kami-ink)] hover:bg-[var(--kami-surface-2)] active:scale-[0.98]",
   danger:
-    "bg-[var(--kami-danger)] text-white hover:opacity-90",
+    "bg-[var(--kami-danger)] text-white hover:opacity-90 active:scale-[0.98]",
 };
 
 export function Button({
@@ -36,7 +36,7 @@ export function Button({
     <button
       {...props}
       disabled={props.disabled || loading}
-      className={`inline-flex items-center justify-center gap-2 rounded-lg font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-50 kami-focus ${sizeClass} ${BUTTON_STYLES[variant]} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-lg font-semibold transition-all duration-150 ease-out disabled:cursor-not-allowed disabled:opacity-50 kami-focus ${sizeClass} ${BUTTON_STYLES[variant]} ${className}`}
     >
       {loading && <Spinner size={14} />}
       {children}
@@ -52,15 +52,31 @@ export function Card({
   className?: string;
   children: ReactNode;
 }) {
-  return <div className={`kami-card p-5 ${className}`}>{children}</div>;
+  return <div className={`kami-card p-6 ${className}`}>{children}</div>;
 }
 
 /* ── Input ───────────────────────────────────────────────────────────── */
 export function Input({
   className = "",
+  onFocus,
   ...props
 }: InputHTMLAttributes<HTMLInputElement>) {
-  return <input {...props} className={`kami-input ${className}`} />;
+  return (
+    <input
+      {...props}
+      onFocus={(event) => {
+        onFocus?.(event);
+        // Keep focused inputs above virtual mobile keyboards without fighting desktop scroll.
+        if (typeof window !== "undefined" && window.innerWidth < 768) {
+          const el = event.currentTarget;
+          window.setTimeout(() => {
+            el.scrollIntoView({ behavior: "smooth", block: "center" });
+          }, 180);
+        }
+      }}
+      className={`kami-input ${className}`}
+    />
+  );
 }
 
 /* ── Field (label + input + error) ───────────────────────────────────── */
@@ -179,7 +195,7 @@ export function ProgressBar({
         aria-label={label ?? "progress"}
       >
         <div
-          className="h-full rounded-full bg-[#252525] dark:bg-[#d0f701] transition-all"
+          className="h-full rounded-full bg-[#252525] dark:bg-[#d0f701] transition-[width] duration-300 ease-out"
           style={{ width: `${pct}%` }}
         />
       </div>
@@ -199,7 +215,7 @@ export function EmptyState({
 }) {
   return (
     <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-[var(--kami-border)] px-6 py-14 text-center">
-      <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true" className="text-[var(--kami-muted)]">
+      <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true" className="text-[var(--kami-muted)]">
         <path d="M21 15V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9" />
         <path d="M3 15h4l2 3h6l2-3h4v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
       </svg>
@@ -312,7 +328,7 @@ export function Modal({
   if (!open) return null;
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      className="kami-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       onClick={onClose}
     >
       <div
@@ -321,24 +337,24 @@ export function Modal({
         aria-modal="true"
         aria-label={title}
         tabIndex={-1}
-        className={`kami-card max-h-[90dvh] w-full overflow-y-auto focus:outline-none ${
+        className={`kami-card kami-modal-panel max-h-[90dvh] w-full overflow-y-auto focus:outline-none ${
           wide ? "max-w-3xl" : "max-w-md"
         }`}
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-[var(--kami-border)] px-5 py-3">
-          <h2 className="text-sm font-bold text-[var(--kami-ink)]">{title}</h2>
+        <div className="flex items-center justify-between border-b border-[var(--kami-border)] px-6 py-4">
+          <h2 className="text-base font-bold text-[var(--kami-ink)]">{title}</h2>
           <button
             onClick={onClose}
             aria-label="Close dialog"
-            className="rounded-lg p-1.5 text-[var(--kami-muted)] hover:bg-[var(--kami-surface-2)] kami-focus"
+            className="rounded-lg p-1.5 text-[var(--kami-muted)] transition-colors duration-150 hover:bg-[var(--kami-surface-2)] hover:text-[var(--kami-ink)] kami-focus"
           >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
               <path d="M18 6 6 18M6 6l12 12" />
             </svg>
           </button>
         </div>
-        <div className="p-5">{children}</div>
+        <div className="p-6">{children}</div>
       </div>
     </div>
   );
