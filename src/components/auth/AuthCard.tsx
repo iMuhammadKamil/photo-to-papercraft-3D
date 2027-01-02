@@ -230,7 +230,8 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
             </button>
           </div>
 
-          {/* Expandable Public Demo Login Credentials — flat divided layout (fewer containers) */}
+          {/* Expandable Public Demo Login Credentials — only shown when configured via env */}
+          {DEMO_ACCOUNT_PASSWORD && (
           <div className="mt-4 border-t border-[var(--kami-border)] pt-4">
             <button
               type="button"
@@ -312,6 +313,7 @@ export function AuthCard({ mode }: { mode: "login" | "register" }) {
               </div>
             )}
           </div>
+          )}
         </div>
 
         <p className="mt-6 text-left text-sm text-[var(--kami-muted)]">

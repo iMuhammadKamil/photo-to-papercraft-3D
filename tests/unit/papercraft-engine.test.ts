@@ -101,7 +101,7 @@ describe("Papercraft unfolder", () => {
     const labels = result.islands.flatMap((i) => i.glueTabs.map((t) => t.glueTarget));
     expect(labels.length).toBeGreaterThan(0);
     for (const label of labels) {
-      expect(label.startsWith("→ ")).toBe(true);
+      expect(label).toMatch(/^#\d+ -> /);
     }
   });
 

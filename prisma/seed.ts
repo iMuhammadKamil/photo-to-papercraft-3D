@@ -106,8 +106,14 @@ export async function seedDatabase(prisma: PrismaClient): Promise<{
     });
   }
 
-  if (prisma.user && typeof prisma.user.upsert === "function") {
-    const passwordHash = await bcrypt.hash(DEMO_ACCOUNT_PASSWORD, 12);
+  const demoPassword =
+    process.env.DEMO_USER_PASSWORD?.trim() || DEMO_ACCOUNT_PASSWORD;
+  if (
+    demoPassword &&
+    prisma.user &&
+    typeof prisma.user.upsert === "function"
+  ) {
+    const passwordHash = await bcrypt.hash(demoPassword, 12);
     await prisma.user.upsert({
       where: { email: DEMO_ACCOUNT_EMAIL },
       update: {

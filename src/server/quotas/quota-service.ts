@@ -140,6 +140,39 @@ export async function consumeMonthlyGenerationQuota(
 }
 
 /**
+ * Reserves one monthly generation slot atomically at job start so parallel
+ * requests cannot exceed the monthly limit. Call `refundMonthlyGenerationQuota`
+ * if the job fails or is canceled before completion.
+ */
+export async function reserveMonthlyGenerationQuota(
+  userId: string,
+  db: MonthlyConsumeDb = getDbClient(),
+  options: { now?: Date; limitOverride?: number } = {}
+): Promise<{ yearMonth: string; used: number; limit: number; remaining: number }> {
+  return consumeMonthlyGenerationQuota(userId, db, options);
+}
+
+/**
+ * Refunds a previously reserved monthly generation slot when a job fails or
+ * is canceled before completing. Never decrements below zero.
+ */
+export async function refundMonthlyGenerationQuota(
+  userId: string,
+  yearMonth: string = formatUtcYearMonth(),
+  db: Pick<PrismaClient, "monthlyUsageQuota"> = getDbClient()
+): Promise<boolean> {
+  const updated = await db.monthlyUsageQuota.updateMany({
+    where: {
+      userId,
+      yearMonth,
+      successfulGenerations: { gt: 0 },
+    },
+    data: { successfulGenerations: { decrement: 1 } },
+  });
+  return updated.count === 1;
+}
+
+/**
  * Acquires a per-user PostgreSQL transaction advisory lock and verifies the
  * caller still has an open saved-project slot (`Project.count < max`).
  * Prevents concurrent auto-saves from exceeding the 5-project storage limit

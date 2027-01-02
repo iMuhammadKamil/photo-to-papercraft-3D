@@ -189,10 +189,13 @@ export default function GenerationProgressPage() {
     <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight">Generation progress</h1>
+          <h1 className="text-2xl font-extrabold tracking-tight">Building your paper model</h1>
           <p className="mt-1 text-sm text-[var(--kami-muted)]">
-            Job {jobId.slice(0, 8)}… · {job.qualityLevel.toLowerCase()} quality
+            {job.qualityLevel === "SIMPLE" ? "Easy" : job.qualityLevel === "DETAILED" ? "Hard" : "Medium"} difficulty
             {job.retryCount > 0 ? ` · retry #${job.retryCount}` : ""}
+            {(job.status === "PENDING" || job.status === "IN_PROGRESS")
+              ? " · Safe to close this page — your model will keep building."
+              : ""}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -210,7 +213,7 @@ export default function GenerationProgressPage() {
         <ProgressBar
           value={job.status === "COMPLETED" ? 9 : completedStages}
           max={9}
-          label="Pipeline progress"
+          label="Build steps"
         />
       </div>
 
@@ -253,7 +256,7 @@ export default function GenerationProgressPage() {
       )}
 
       <Card className="mt-6">
-        <ol className="space-y-1">
+        <ol className="divide-y divide-dashed divide-[var(--kami-border)]">
           {job.stages.map((stage) => (
             <li
               key={stage.stageNumber}

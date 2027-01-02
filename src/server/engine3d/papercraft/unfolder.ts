@@ -40,8 +40,10 @@ export interface UnfoldedGlueTab {
   points: [Point2, Point2, Point2, Point2];
   /** Boundary edge the tab is attached to (on the island outline). */
   edge: [Point2, Point2];
-  /** Human-readable glue target (e.g. "→ I2" or "→ adjacent part"). */
+  /** Human-readable ASCII glue target (e.g. "#1 -> I2" or "#3 -> adj"). */
   glueTarget: string;
+  /** Deterministic matching seam number shared by both cut edges. */
+  seamNumber?: number;
 }
 
 export interface UnfoldedIsland {
@@ -52,6 +54,8 @@ export interface UnfoldedIsland {
   glueTabs: UnfoldedGlueTab[];
   triangleCount: number;
   bounds: { min: Point2; max: Point2 };
+  /** Optional part/face color hex from the 3D model. */
+  fillColorHex?: string;
 }
 
 export interface UnfoldPartResult {
@@ -82,9 +86,15 @@ interface Placed {
 export function unfoldPartMesh(
   partCode: string,
   mesh: TriangleMesh,
-  options: { foldAngleThresholdDeg?: number; tabDepthMm?: number } = {}
+  options: {
+    foldAngleThresholdDeg?: number;
+    sharpCreaseSplitDeg?: number;
+    tabDepthMm?: number;
+    fillColorHex?: string;
+  } = {}
 ): UnfoldPartResult {
   const foldThreshold = options.foldAngleThresholdDeg ?? FOLD_ANGLE_THRESHOLD_DEG;
+  const sharpCreaseSplitDeg = options.sharpCreaseSplitDeg ?? 180;
   const tabDepth = options.tabDepthMm ?? TAB_DEPTH_MM;
   const triCount = mesh.indices.length / 3;
   if (triCount === 0) return { partCode, islands: [] };
@@ -246,6 +256,8 @@ export function unfoldPartMesh(
           ...sharedVerticesBetween(mesh, current, neighbor)
         ));
         if (!shared) continue;
+        // Split at sharp creases when sharpCreaseSplitDeg is configured
+        if (shared.dihedralDeg >= sharpCreaseSplitDeg) continue;
         const reflected = reflectChild(
           currentPlaced,
           currentIsland,
@@ -290,6 +302,17 @@ export function unfoldPartMesh(
   );
   const islandIdOfRoot = new Map<number, string>();
   sortedRoots.forEach((root, i) => islandIdOfRoot.set(root, `I${i + 1}`));
+
+  // Deterministic seam numbering across all cut edges in this part
+  const seamNumbers = new Map<string, number>();
+  let nextSeamNumber = 1;
+  const getSeamNumber = (key: string): number => {
+    const existing = seamNumbers.get(key);
+    if (existing !== undefined) return existing;
+    const assigned = nextSeamNumber++;
+    seamNumbers.set(key, assigned);
+    return assigned;
+  };
 
   // 4. Island outlines, fold lines, glue tabs --------------------------------
   const islands: UnfoldedIsland[] = [];
@@ -367,18 +390,22 @@ export function unfoldPartMesh(
       const edge2d: [Point2, Point2] = [usage.from, usage.to];
       boundaryEdges.push(edge2d);
 
-      const shared = sharedEdges.get(edgeKey(usage.a, usage.b));
+      const eKey = edgeKey(usage.a, usage.b);
+      const shared = sharedEdges.get(eKey);
+      const seamNumber = getSeamNumber(eKey);
       let glueTarget: string;
       if (shared) {
         const other =
           shared.triangleA === usage.t ? shared.triangleB : shared.triangleA;
         const otherRoot = find(other);
-        glueTarget = `→ ${islandIdOfRoot.get(otherRoot) ?? "same island"}`;
+        glueTarget = `#${seamNumber} -> ${islandIdOfRoot.get(otherRoot) ?? "self"}`;
       } else {
-        glueTarget = "→ adjacent part";
+        glueTarget = `#${seamNumber} -> adj`;
       }
       const tab = buildTab(edge2d[0], edge2d[1], tabDepth);
-      if (tab) glueTabs.push({ points: tab, edge: edge2d, glueTarget });
+      if (tab) {
+        glueTabs.push({ points: tab, edge: edge2d, glueTarget, seamNumber });
+      }
     }
 
     const outline = stitchLoops(boundaryEdges);
@@ -391,6 +418,7 @@ export function unfoldPartMesh(
       glueTabs,
       triangleCount: triangles.length,
       bounds: outlineBounds(outline),
+      ...(options.fillColorHex ? { fillColorHex: options.fillColorHex } : {}),
     });
   }
 

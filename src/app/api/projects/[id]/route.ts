@@ -4,10 +4,15 @@ import { requireUser } from "@/server/auth/guards";
 import { getDbClient } from "@/server/db/client";
 import { withApiHandler } from "@/server/http/api-handler";
 import { apiSuccess } from "@/server/http/api-response";
-import { ForbiddenError, NotFoundError } from "@/server/http/errors";
+import { ForbiddenError, NotFoundError, ValidationError } from "@/server/http/errors";
 import { createStorageService } from "@/server/storage/storage-service";
 import { getServerEnv } from "@/server/config/env";
 import { uuidSchema } from "@/shared/schemas/common.schema";
+import { z } from "zod";
+
+const renameProjectSchema = z.object({
+  title: z.string().trim().min(1, "Model name is required.").max(120, "Model name is too long."),
+});
 
 /**
  * GET /api/projects/:id — full project detail for the workbench (owner or ADMIN).
@@ -41,6 +46,28 @@ export const GET = withApiHandler<{ id: string }>(
 
     const { project } = await loadOwnedProject(request, parsedId.data);
     return apiSuccess({ project }, { requestId: ctx.requestId });
+  }
+);
+
+export const PATCH = withApiHandler<{ id: string }>(
+  async (request: NextRequest, ctx) => {
+    const parsedId = uuidSchema.safeParse(ctx.params.id);
+    if (!parsedId.success) throw new NotFoundError("Project not found.");
+
+    const body = await request.json().catch(() => null);
+    const parsed = renameProjectSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new ValidationError(parsed.error.issues[0]?.message ?? "Invalid model name.");
+    }
+
+    const { db, project } = await loadOwnedProject(request, parsedId.data);
+    const updated = await db.project.update({
+      where: { id: project.id },
+      data: { title: parsed.data.title },
+      select: { id: true, title: true, updatedAt: true },
+    });
+
+    return apiSuccess({ project: updated }, { requestId: ctx.requestId });
   }
 );
 

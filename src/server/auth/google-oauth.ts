@@ -97,20 +97,33 @@ export function resolveGoogleOAuthConfig(
   };
 }
 
-/** Prevents open redirects: allows only single-slash relative application paths. */
-export function sanitizeReturnToPath(raw?: string | null): string {
+/** Prevents open redirects: allows only single-slash relative paths on the same origin with no control chars. */
+export function sanitizeReturnToPath(
+  raw?: string | null,
+  allowedOrigin: string = "https://foldify.internal"
+): string {
   if (!raw) return "/";
+  // Reject any ASCII control character (including \t, \r, \n, NUL, DEL) before trimming.
+  if (/[\x00-\x1F\x7F]/.test(raw)) {
+    return "/";
+  }
   const trimmed = raw.trim();
   if (
     !trimmed.startsWith("/") ||
     trimmed.startsWith("//") ||
-    trimmed.includes("\\") ||
-    trimmed.includes("\r") ||
-    trimmed.includes("\n")
+    trimmed.includes("\\")
   ) {
     return "/";
   }
-  return trimmed;
+  try {
+    const parsed = new URL(trimmed, allowedOrigin);
+    if (parsed.origin !== new URL(allowedOrigin).origin) {
+      return "/";
+    }
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return "/";
+  }
 }
 
 export function computePkceS256Challenge(codeVerifier: string): string {
@@ -440,10 +453,17 @@ export async function upsertGoogleUserAndAccount(params: {
           },
         });
 
+        // Security fix (Phase 3): if linking Google to an unverified password account,
+        // remove the unverified password so a pre-registered attacker password stops working.
+        const shouldClearUnverifiedPassword =
+          !existingUserByEmail.emailVerified &&
+          Boolean(existingUserByEmail.passwordHash);
+
         return tx.user.update({
           where: { id: existingUserByEmail.id },
           data: {
             emailVerified: true,
+            ...(shouldClearUnverifiedPassword ? { passwordHash: null } : {}),
             ...(existingUserByEmail.name == null && params.profile.name
               ? { name: params.profile.name }
               : {}),

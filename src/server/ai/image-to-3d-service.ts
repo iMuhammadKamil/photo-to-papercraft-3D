@@ -1,4 +1,5 @@
 import "server-only";
+import { Client } from "@gradio/client";
 import { buildLocalReliefGlb, buildLocalReliefTaskId } from "@/server/ai/local-relief-3d";
 import {
   ProviderPermanentError,
@@ -49,6 +50,9 @@ export interface PollImageTo3DParams {
 
 export const IMAGE_TO_3D_CONSTANTS = {
   QUALITY_TARGET_POLYCOUNT: { SIMPLE: 2000, STANDARD: 6000, DETAILED: 15000 } as const,
+  HF_SPACE_VERT_NUM: { SIMPLE: 300, STANDARD: 500, DETAILED: 1000 } as const,
+  HF_SPACE_DEFAULT_ID: "LATO-3D/LATO.2",
+  HF_SPACE_TIMEOUT_MS: 120_000,
   TRIPO_FACE_LIMIT: { SIMPLE: 20000, STANDARD: 60000, DETAILED: 150000 } as const,
   MESHY_BASE_URL: "https://api.meshy.ai/openapi/v2",
   MESHY_MODEL: "latest",
@@ -338,7 +342,182 @@ async function pollLocalRelief(params: PollImageTo3DParams): Promise<Provider3DT
   };
 }
 
+// ---------------------------------------------------------------------------
+// Hugging Face Space (LATO.2) via @gradio/client
+// ---------------------------------------------------------------------------
+
+const hfSpaceResults = new Map<string, Provider3DTask>();
+
+export interface HfSpacePredictClient {
+  predict(
+    endpoint: string,
+    params: Record<string, unknown>
+  ): Promise<{ data?: unknown }>;
+}
+
+export function classifyHfSpaceError(err: unknown): ProviderTransientError {
+  const msg = err instanceof Error ? err.message : String(err ?? "");
+  const lower = msg.toLowerCase();
+
+  if (
+    lower.includes("timeout") ||
+    lower.includes("timed out") ||
+    lower.includes("abort")
+  ) {
+    return new ProviderTransientError(
+      "3D model generation timed out on the model server. Try a simpler photo or Easy detail.",
+      504
+    );
+  }
+  if (
+    lower.includes("quota") ||
+    lower.includes("zerogpu") ||
+    lower.includes("429") ||
+    lower.includes("rate limit") ||
+    lower.includes("exceeded")
+  ) {
+    return new ProviderTransientError(
+      "Free 3D model server quota is temporarily used up. Please try again later.",
+      429
+    );
+  }
+  if (
+    lower.includes("paused") ||
+    lower.includes("sleeping") ||
+    lower.includes("building") ||
+    lower.includes("runtime error") ||
+    lower.includes("503") ||
+    lower.includes("502") ||
+    lower.includes("unavailable") ||
+    lower.includes("fetch failed")
+  ) {
+    return new ProviderTransientError(
+      "The 3D model server is currently down or restarting. Please try again shortly.",
+      503
+    );
+  }
+
+  return new ProviderTransientError(
+    `Hugging Face Space 3D generation failed: ${msg.slice(0, 220)}`,
+    503
+  );
+}
+
+export async function runHfSpaceImageTo3D(
+  params: SubmitImageTo3DParams & {
+    spaceId?: string;
+    seed?: number;
+    mode?: string;
+    connectClient?: (
+      spaceId: string,
+      options?: { token?: `hf_${string}` }
+    ) => Promise<HfSpacePredictClient>;
+  }
+): Promise<Provider3DTask> {
+  const spaceId =
+    params.spaceId ??
+    process.env.HF_SPACE_ID?.trim() ??
+    IMAGE_TO_3D_CONSTANTS.HF_SPACE_DEFAULT_ID;
+  const vertNum = IMAGE_TO_3D_CONSTANTS.HF_SPACE_VERT_NUM[params.qualityLevel];
+  const seed = params.seed ?? 42;
+  const mode = params.mode ?? "Image to 3D";
+  const hfToken =
+    params.apiKey && params.apiKey.startsWith("hf_")
+      ? (params.apiKey as `hf_${string}`)
+      : process.env.HF_TOKEN?.trim().startsWith("hf_")
+        ? (process.env.HF_TOKEN.trim() as `hf_${string}`)
+        : undefined;
+
+  const connect =
+    params.connectClient ??
+    ((id: string, opts?: { token?: `hf_${string}` }) =>
+      Client.connect(id, opts) as Promise<HfSpacePredictClient>);
+
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error("Request timed out waiting for Hugging Face Space."));
+    }, IMAGE_TO_3D_CONSTANTS.HF_SPACE_TIMEOUT_MS);
+    params.abortSignal?.addEventListener("abort", () => {
+      clearTimeout(timer);
+      reject(new Error("Request aborted."));
+    });
+  });
+
+  try {
+    const client = await Promise.race([
+      connect(spaceId, hfToken ? { token: hfToken } : undefined),
+      timeoutPromise,
+    ]);
+
+    const imageBlob = new Blob([Buffer.from(params.imageBytes)], {
+      type: params.mimeType,
+    });
+
+    const prediction = await Promise.race([
+      client.predict("/generate", {
+        mode,
+        image_file: imageBlob,
+        vert_num: vertNum,
+        seed,
+      }),
+      timeoutPromise,
+    ]);
+
+    const dataArr = Array.isArray(prediction?.data) ? prediction.data : [];
+    let glbUrl: string | undefined;
+    for (const item of dataArr) {
+      if (typeof item === "string" && (item.startsWith("http") || item.startsWith("data:"))) {
+        glbUrl = item;
+        break;
+      }
+      if (item && typeof item === "object") {
+        const obj = item as { url?: string; path?: string };
+        if (typeof obj.url === "string" && obj.url.startsWith("http")) {
+          glbUrl = obj.url;
+          break;
+        }
+      }
+    }
+
+    if (!glbUrl) {
+      throw new Error("Hugging Face Space did not return a 3D model URL.");
+    }
+
+    const taskId = `hfspace:${spaceId}:${seed}:${Date.now()}`;
+    const task: Provider3DTask = {
+      taskId,
+      status: "SUCCEEDED",
+      progressPercent: 100,
+      glbUrl,
+      creditsConsumed: 0,
+    };
+    hfSpaceResults.set(taskId, task);
+    return task;
+  } catch (err) {
+    throw classifyHfSpaceError(err);
+  }
+}
+
+async function submitHfSpaceTask(params: SubmitImageTo3DParams): Promise<string> {
+  const task = await runHfSpaceImageTo3D(params);
+  return task.taskId;
+}
+
+async function pollHfSpaceTask(params: PollImageTo3DParams): Promise<Provider3DTask> {
+  const cached = hfSpaceResults.get(params.taskId);
+  if (!cached) {
+    throw new ProviderTransientError(
+      "Hugging Face Space task result expired before download. Please retry.",
+      503
+    );
+  }
+  return cached;
+}
+
 export function getImageTo3DAdapter(providerKey: string): ImageTo3DProviderAdapter {
+  if (providerKey.startsWith("hfspace") || providerKey.startsWith("lato")) {
+    return { submit: submitHfSpaceTask, poll: pollHfSpaceTask };
+  }
   if (providerKey.startsWith("local")) {
     return { submit: submitLocalRelief, poll: pollLocalRelief };
   }

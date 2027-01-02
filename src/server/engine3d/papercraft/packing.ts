@@ -14,6 +14,8 @@ export const SHEET_LAYOUT_CONSTANTS = {
   HEADER_MM: 14,
   FOOTER_MM: 8,
   ISLAND_GAP_MM: 6,
+  MIN_GLUE_TAB_DEPTH_MM: 6,
+  MIN_EDGE_LENGTH_MM: 8,
   /** Scales for quality levels: real assembled height of the model in mm. */
   TARGET_MODEL_HEIGHT_MM: { SIMPLE: 120, STANDARD: 160, DETAILED: 200 } as const,
 } as const;
@@ -42,18 +44,23 @@ export interface PackingResult {
 
 export function computeUniformScaleFactor(
   modelMaxDimension: number,
-  qualityLevel: "SIMPLE" | "STANDARD" | "DETAILED"
+  qualityLevel: "SIMPLE" | "STANDARD" | "DETAILED",
+  targetHeightMmOverride?: number
 ): number {
   const target =
-    SHEET_LAYOUT_CONSTANTS.TARGET_MODEL_HEIGHT_MM[qualityLevel] ??
-    SHEET_LAYOUT_CONSTANTS.TARGET_MODEL_HEIGHT_MM.STANDARD;
+    targetHeightMmOverride && targetHeightMmOverride >= 60 && targetHeightMmOverride <= 450
+      ? targetHeightMmOverride
+      : (SHEET_LAYOUT_CONSTANTS.TARGET_MODEL_HEIGHT_MM[qualityLevel] ??
+        SHEET_LAYOUT_CONSTANTS.TARGET_MODEL_HEIGHT_MM.STANDARD);
   if (modelMaxDimension <= 1e-6) return 1;
   return target / modelMaxDimension;
 }
 
 /**
  * Shelf packing: islands are scaled, sorted by height (tallest first) and laid
- * left-to-right in rows. Deterministic ordering keeps sheets reproducible.
+ * left-to-right in rows. Never drops any island silently — if any island exceeds
+ * A4 printable bounds, the global uniform scale is lowered so every piece fits
+ * on A4 at one consistent scale.
  */
 export function packIslandsIntoSheets(
   unfoldedParts: UnfoldPartResult[],
@@ -64,6 +71,21 @@ export function packIslandsIntoSheets(
   const printableWidth = sheetWidth - SHEET_LAYOUT_CONSTANTS.MARGIN_MM * 2;
   const printableHeight =
     sheetHeight - SHEET_LAYOUT_CONSTANTS.HEADER_MM - SHEET_LAYOUT_CONSTANTS.FOOTER_MM;
+
+  // Never drop a part silently: compute a safe uniform scale that fits the largest island.
+  let effectiveScale = uniformScaleFactor;
+  for (const part of unfoldedParts) {
+    for (const island of part.islands) {
+      const rawW = island.bounds.max.x - island.bounds.min.x;
+      const rawH = island.bounds.max.y - island.bounds.min.y;
+      if (rawW * effectiveScale > printableWidth && rawW > 1e-6) {
+        effectiveScale = Math.min(effectiveScale, (printableWidth * 0.96) / rawW);
+      }
+      if (rawH * effectiveScale > printableHeight && rawH > 1e-6) {
+        effectiveScale = Math.min(effectiveScale, (printableHeight * 0.96) / rawH);
+      }
+    }
+  }
 
   interface Candidate {
     partCode: string;
@@ -76,18 +98,16 @@ export function packIslandsIntoSheets(
   const candidates: Candidate[] = [];
   for (const part of unfoldedParts) {
     for (const island of part.islands) {
-      const scaled = scaleIsland(island, uniformScaleFactor);
+      const scaled = scaleIsland(island, effectiveScale);
       const width = scaled.bounds.max.x - scaled.bounds.min.x;
       const height = scaled.bounds.max.y - scaled.bounds.min.y;
-      if (width <= printableWidth && height <= printableHeight) {
-        candidates.push({
-          partCode: part.partCode,
-          islandId: island.islandId,
-          island: scaled,
-          width,
-          height,
-        });
-      }
+      candidates.push({
+        partCode: part.partCode,
+        islandId: island.islandId,
+        island: scaled,
+        width,
+        height,
+      });
     }
   }
 
@@ -147,18 +167,45 @@ export function packIslandsIntoSheets(
 
   return {
     sheets,
-    uniformScaleFactor,
+    uniformScaleFactor: effectiveScale,
     sheetWidthMm: sheetWidth,
     sheetHeightMm: sheetHeight,
   };
 }
 
-/** Deep-clones an island with every coordinate multiplied by `factor`. */
+/** Deep-clones an island with every coordinate multiplied by `factor`, enforcing minimum printable glue-tab depth. */
 function scaleIsland(
   island: UnfoldedIsland,
   factor: number
 ): UnfoldedIsland {
   const s = (p: Point2): Point2 => ({ x: p.x * factor, y: p.y * factor });
+  const scaledTabs = island.glueTabs
+    .map((t) => {
+      const e0 = s(t.edge[0]);
+      const e1 = s(t.edge[1]);
+      const edgeLen = Math.hypot(e1.x - e0.x, e1.y - e0.y);
+      const pts = t.points.map(s) as [Point2, Point2, Point2, Point2];
+      // Enforce minimum printable glue-tab depth (>= 6mm) when edge is wide enough
+      if (edgeLen >= SHEET_LAYOUT_CONSTANTS.MIN_EDGE_LENGTH_MM) {
+        const curDepth = Math.hypot(pts[2].x - pts[1].x, pts[2].y - pts[1].y);
+        if (curDepth > 1e-4 && curDepth < SHEET_LAYOUT_CONSTANTS.MIN_GLUE_TAB_DEPTH_MM) {
+          const boost = SHEET_LAYOUT_CONSTANTS.MIN_GLUE_TAB_DEPTH_MM / curDepth;
+          const dx2 = pts[2].x - pts[1].x;
+          const dy2 = pts[2].y - pts[1].y;
+          const dx3 = pts[3].x - pts[0].x;
+          const dy3 = pts[3].y - pts[0].y;
+          pts[2] = { x: pts[1].x + dx2 * boost, y: pts[1].y + dy2 * boost };
+          pts[3] = { x: pts[0].x + dx3 * boost, y: pts[0].y + dy3 * boost };
+        }
+      }
+      return {
+        points: pts,
+        edge: [e0, e1] as [Point2, Point2],
+        glueTarget: t.glueTarget,
+        ...(t.seamNumber !== undefined ? { seamNumber: t.seamNumber } : {}),
+      };
+    });
+
   return {
     islandId: island.islandId,
     outline: island.outline.map(s),
@@ -168,15 +215,12 @@ function scaleIsland(
       type: f.type,
       dihedralDeg: f.dihedralDeg,
     })),
-    glueTabs: island.glueTabs.map((t) => ({
-      points: t.points.map(s) as [Point2, Point2, Point2, Point2],
-      edge: [s(t.edge[0]), s(t.edge[1])] as [Point2, Point2],
-      glueTarget: t.glueTarget,
-    })),
+    glueTabs: scaledTabs,
     triangleCount: island.triangleCount,
     bounds: {
       min: s(island.bounds.min),
       max: s(island.bounds.max),
     },
+    ...(island.fillColorHex ? { fillColorHex: island.fillColorHex } : {}),
   };
 }

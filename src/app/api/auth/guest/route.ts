@@ -14,6 +14,7 @@ import { withApiHandler } from "@/server/http/api-handler";
 import { apiSuccess } from "@/server/http/api-response";
 import { getClientIp } from "@/server/http/request-utils";
 import { getEffectiveSystemSettings } from "@/server/repositories/system-settings.repo";
+import { enforceRequestRateLimit } from "@/server/security/rate-limit";
 
 /**
  * Resolves the caller's guest session or issues a new one. The free demo
@@ -23,12 +24,22 @@ import { getEffectiveSystemSettings } from "@/server/repositories/system-setting
 export const POST = withApiHandler(async (request: NextRequest, ctx) => {
   const env = getServerEnv();
   const db = getDbClient();
-  const { guestDemoLimit } = await getEffectiveSystemSettings(db);
+  const clientIp = getClientIp(request);
 
   const existingToken = request.cookies.get(
     AUTH_CONSTANTS.GUEST_SESSION_COOKIE
   )?.value;
   const existing = await resolveGuestSession(db, existingToken);
+
+  if (!existing) {
+    await enforceRequestRateLimit(
+      clientIp,
+      { bucket: "auth-guest-create", limit: 15, windowMs: 10 * 60 * 1000 },
+      env.RATE_LIMIT_SALT
+    );
+  }
+
+  const { guestDemoLimit } = await getEffectiveSystemSettings(db);
 
   let token: string;
   let guestId: string;
@@ -38,7 +49,7 @@ export const POST = withApiHandler(async (request: NextRequest, ctx) => {
     guestId = existing.id;
   } else {
     const created = await createGuestSession(db, {
-      ipHash: hashGuestIp(getClientIp(request), env.RATE_LIMIT_SALT),
+      ipHash: hashGuestIp(clientIp, env.RATE_LIMIT_SALT),
     });
     token = created.token;
     guestId = created.guestId;

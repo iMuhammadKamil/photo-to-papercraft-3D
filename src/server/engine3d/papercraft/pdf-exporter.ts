@@ -23,6 +23,19 @@ function edgeLengthMm(a: { x: number; y: number }, b: { x: number; y: number }):
   return Math.hypot(b.x - a.x, b.y - a.y);
 }
 
+/** Blends an optional model part hex color 22% onto white paper so fold lines stay readable. */
+function hexToSoftPaperRgb(hex?: string): [number, number, number] {
+  if (!hex || !/^#[0-9A-Fa-f]{6}$/.test(hex)) return [250, 250, 250];
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  return [
+    Math.round(255 * 0.78 + r * 0.22),
+    Math.round(255 * 0.78 + g * 0.22),
+    Math.round(255 * 0.78 + b * 0.22),
+  ];
+}
+
 export function buildPapercraftPdf(params: PapercraftPdfParams): Uint8Array {
   const doc = new jsPDF({
     unit: "mm",
@@ -93,9 +106,10 @@ export function buildPapercraftPdf(params: PapercraftPdfParams): Uint8Array {
         }
       }
 
-      // Panel cut outline: crisp off-white fill + solid #252525 cut line
+      // Panel cut outline: subtle model face color (when provided) or crisp off-white + solid #252525 cut line
       const outlinePts = island.outline.map(tx);
-      doc.setFillColor(250, 250, 250);
+      const fillRgb = hexToSoftPaperRgb(island.fillColorHex);
+      doc.setFillColor(fillRgb[0], fillRgb[1], fillRgb[2]);
       doc.setDrawColor(37, 37, 37);
       doc.setLineWidth(0.38);
       fillAndStrokePolygon(doc, outlinePts, true);

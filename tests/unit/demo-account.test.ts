@@ -93,24 +93,31 @@ describe("Public demo account protections", () => {
     expect(res.status).toBe(400);
   });
 
-  it("seeds demo@kamistudio.com idempotently with standard USER role", async () => {
-    const upsertUser = vi.fn(async () => ({ id: "demo-1" }));
-    const mockDb = {
-      systemSetting: { upsert: vi.fn(async () => ({})) },
-      aiProviderConfig: { upsert: vi.fn(async () => ({})) },
-      user: { upsert: upsertUser },
-    };
-    await seedDatabase(mockDb as never);
-    expect(upsertUser).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { email: DEMO_ACCOUNT_EMAIL },
-        create: expect.objectContaining({
-          email: DEMO_ACCOUNT_EMAIL,
-          role: "USER",
-          status: "ACTIVE",
-        }),
-      })
-    );
+  it("seeds demo@kamistudio.com idempotently with standard USER role when DEMO_USER_PASSWORD is set", async () => {
+    const prev = process.env.DEMO_USER_PASSWORD;
+    process.env.DEMO_USER_PASSWORD = "test-env-only-demo-password";
+    try {
+      const upsertUser = vi.fn(async () => ({ id: "demo-1" }));
+      const mockDb = {
+        systemSetting: { upsert: vi.fn(async () => ({})) },
+        aiProviderConfig: { upsert: vi.fn(async () => ({})) },
+        user: { upsert: upsertUser },
+      };
+      await seedDatabase(mockDb as never);
+      expect(upsertUser).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { email: DEMO_ACCOUNT_EMAIL },
+          create: expect.objectContaining({
+            email: DEMO_ACCOUNT_EMAIL,
+            role: "USER",
+            status: "ACTIVE",
+          }),
+        })
+      );
+    } finally {
+      if (prev === undefined) delete process.env.DEMO_USER_PASSWORD;
+      else process.env.DEMO_USER_PASSWORD = prev;
+    }
   });
 
   it("serializes BigInt totalStorageBytes cleanly in GET /api/auth/me", async () => {

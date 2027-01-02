@@ -786,7 +786,9 @@ async function executePapercraftSheetsGenerating(
           : computeVertexNormals(extracted.mesh),
         indices: extracted.mesh.indices,
       };
-      return unfoldPartMesh(summary.partCode, partMesh);
+      return unfoldPartMesh(summary.partCode, partMesh, {
+        fillColorHex: summary.colorHex,
+      });
     })
     .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
 
@@ -801,9 +803,20 @@ async function executePapercraftSheetsGenerating(
     });
   }
 
+  const uploadStage = ctx.checkpoint.stages.IMAGE_UPLOADING as
+    | { targetHeightCm?: number }
+    | undefined;
+  const targetHeightMm =
+    typeof uploadStage?.targetHeightCm === "number" &&
+    uploadStage.targetHeightCm >= 10 &&
+    uploadStage.targetHeightCm <= 40
+      ? uploadStage.targetHeightCm * 10
+      : undefined;
+
   const uniformScaleFactor = computeUniformScaleFactor(
     stage5.modelMaxDimension,
-    ctx.job.qualityLevel
+    ctx.job.qualityLevel,
+    targetHeightMm
   );
   const packing = packIslandsIntoSheets(unfolded, uniformScaleFactor);
 
